@@ -9,9 +9,15 @@ import 'package:test/test.dart';
 /// `registry.json` is the single source and the embedded snapshot must match
 /// it byte for byte.
 void main() {
-  test('embedded registry matches registry.json byte for byte', () {
-    final disk = File('registry.json').readAsStringSync();
+  test('embedded registry matches registry.json content', () {
+    // Normalize the on-disk newlines: Windows checkouts with
+    // core.autocrlf=true turn LF into CRLF, while the embedded Dart string
+    // always uses LF. Compare the JSON content so the guard stays portable.
+    final disk = File('registry.json')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
     expect(embeddedRegistryJson, disk);
+    expect(embeddedRegistryJson, isNot(contains('\r')));
   });
 
   test('registry.json is valid JSON with schemaVersion 1', () {
