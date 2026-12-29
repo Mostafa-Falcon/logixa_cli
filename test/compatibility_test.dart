@@ -1,0 +1,196 @@
+import 'dart:io';
+
+import 'package:logixa_cli/logixa_cli.dart';
+import 'package:test/test.dart';
+
+/// Scripted process runner: answers `dart --version` / `flutter --version`
+/// without spawning real tools.
+class FakeRunner implements ProcessRunner {
+  FakeRunner({required this.outputs});
+
+  final Map<String, ProcessResultData> outputs;
+
+  @override
+  Future<ProcessResultData> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+  }) async {
+    return outputs[executable] ??
+        const ProcessResultData(exitCode: 127, stdout: '', stderr: 'not found');
+  }
+}
+
+ProcessResultData version(String text) =>
+    ProcessResultData(exitCode: 0, stdout: text, stderr: '');
+
+void main() {
+  group('CompatibilityEngine', () {
+    final registry = LogixaRegistry.embedded();
+
+    HostEnvironment env({
+      String? dart = '3.14.2',
+      String? flutter = '3.50.2',
+      ProjectKind kind = ProjectKind.flutterApp,
+      Set<String> deps = const {},
+    }) => HostEnvironment(
+      operatingSystem: 'windows',
+      dartVersion: dart,
+      flutterVersion: flutter,
+      workingDirectory: r'C:\work\app',
+      projectKind: kind,
+      projectName: 'app',
+      projectSdkConstraint: '^3.13.0',
+      projectFlutterConstraint: null,
+      projectDependencies: deps,
+    );
+
+    test('registry ships the five Logixa packages and the ecosystem note', () {
+      expect(registry.packages, hasLength(5));
+      expect(
+        registry.packages.map((package) => package.packageName),
+        containsAll([
+          'logixa_design_system',
+          'logixa_state',
+          'logixa_db_sync',
+          'logixa_math',
+          'logixa_logger',
+        ]),
+      );
+      expect(registry.ecosystem.publishToPubDev, isFalse);
+      expect(registry.ecosystem.packageName, 'logixa_ecosystem');
+    });
+
+    test('matrix marks pure Dart vs Flutter vs backend requirements', () {
+      final matrix = registry.compatibilityMatrix.toList();
+      final math = matrix.firstWhere(
+        (row) => row.descriptor.packageName == 'logixa_math',
+      );
+      final design = matrix.firstWhere(
+        (row) => row.descriptor.packageName == 'logixa_design_system',
+      );
+      final sync = matrix.firstWhere(
+        (row) => row.descriptor.packageName == 'logixa_db_sync',
+      );
+
+      expect(math.pureDart, isTrue);
+      expect(math.needsBackend, isFalse);
+      expect(design.pureDart, isFalse);
+      expect(design.flutter, isTrue);
+      expect(sync.needsBackend, isTrue);
+    });
+
+    test(
+      'incompatible Flutter version blocks design-system in a Flutter app',
+      () {
+        final engine = CompatibilityEngine(registry);
+        final descriptor = registry.findPackage('design-system')!;
+        final verdict = engine.evaluate(descriptor, env(flutter: '3.46.0'));
+        expect(verdict.status, CompatibilityStatus.incompatible);
+        expect(verdict.reasons.join(' '), contains('3.47.0'));
+      },
+    );
+
+    test('Dart-only project cannot use Flutter-only packages', () {
+      final engine = CompatibilityEngine(registry);
+      final design = engine.evaluate(
+        registry.findPackage('design-system')!,
+        env(kind: ProjectKind.dartPackage, flutter: null),
+      );
+      expect(design.status, CompatibilityStatus.incompatible);
+
+      final math = engine.evaluate(
+        registry.findPackage('math')!,
+        env(kind: ProjectKind.dartPackage, flutter: null),
+      );
+      expect(math.status, CompatibilityStatus.compatible);
+    });
+
+    test('backend package reports needsSetup instead of incompatible', () {
+      final engine = CompatibilityEngine(registry);
+      final verdict = engine.evaluate(registry.findPackage('db-sync')!, env());
+      expect(verdict.status, CompatibilityStatus.needsSetup);
+      expect(verdict.reasons.join(' '), contains('backend'));
+    });
+
+    test('a project that uses no Logixa package still gets a full matrix', () {
+      final compatible = registry.compatibleWith(
+        host: HostPlatform.flutter,
+        dart: ToolVersion.tryParse('3.14.2'),
+        flutter: ToolVersion.tryParse('3.50.2'),
+      );
+      expect(compatible, hasLength(5));
+    });
+  });
+
+  group('EnvironmentProbe', () {
+    test('detects a Flutter app from pubspec.yaml', () async {
+      final temp = await Directory.systemTemp.createTemp('logixa_env_');
+      addTearDown(() => temp.delete(recursive: true));
+      File('${temp.path}/pubspec.yaml').writeAsStringSync('''
+name: demo_app
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  logixa_math: ^1.3.1
+''');
+
+      final probe = EnvironmentProbe(
+        runner: FakeRunner(
+          outputs: {
+            'dart': version('Dart SDK version: 3.14.2 (stable)'),
+            'flutter': version('Flutter 3.50.2 • channel stable'),
+          },
+        ),
+        workingDirectoryOverride: temp,
+      );
+      final environment = await probe.probe();
+
+      expect(environment.projectKind, ProjectKind.flutterApp);
+      expect(environment.projectName, 'demo_app');
+      expect(environment.projectSdkConstraint, '^3.13.0');
+      expect(environment.projectDependencies, contains('logixa_math'));
+      expect(environment.dartVersion, '3.14.2');
+      expect(environment.flutterVersion, '3.50.2');
+    });
+
+    test('missing Flutter is reported as null, not thrown', () async {
+      final temp = await Directory.systemTemp.createTemp('logixa_env_');
+      addTearDown(() => temp.delete(recursive: true));
+      File('${temp.path}/pubspec.yaml').writeAsStringSync('''
+name: plain_dart
+environment:
+  sdk: ^3.13.0
+''');
+
+      final probe = EnvironmentProbe(
+        runner: FakeRunner(
+          outputs: {'dart': version('Dart SDK version: 3.14.2 (stable)')},
+        ),
+        workingDirectoryOverride: temp,
+      );
+      final environment = await probe.probe();
+
+      expect(environment.projectKind, ProjectKind.dartPackage);
+      expect(environment.projectName, 'plain_dart');
+      expect(environment.flutterVersion, isNull);
+    });
+
+    test('a directory without pubspec is ProjectKind.none', () async {
+      final temp = await Directory.systemTemp.createTemp('logixa_env_');
+      addTearDown(() => temp.delete(recursive: true));
+
+      final probe = EnvironmentProbe(
+        runner: FakeRunner(
+          outputs: {'dart': version('Dart SDK version: 3.14.2 (stable)')},
+        ),
+        workingDirectoryOverride: temp,
+      );
+      final environment = await probe.probe();
+      expect(environment.projectKind, ProjectKind.none);
+    });
+  });
+}
