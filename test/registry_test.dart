@@ -25,18 +25,18 @@ void main() {
       File('registry.json').readAsStringSync(),
     ) as Map<String, dynamic>;
     expect(decoded['schemaVersion'], 1);
-    expect(decoded['packages'] as List<dynamic>, hasLength(5));
+    expect(decoded['packages'] as List<dynamic>, hasLength(6));
     final ecosystem = decoded['ecosystem'] as Map<String, dynamic>;
     expect(ecosystem['publishToPubDev'], isFalse);
   });
 
-  test('embedded registry exposes five packages with unique ids', () {
+  test('embedded registry exposes six packages with unique ids', () {
     final registry = LogixaRegistry.embedded();
     expect(registry.schemaVersion, 1);
-    expect(registry.packages, hasLength(5));
+    expect(registry.packages, hasLength(6));
     expect(
       registry.packages.map((package) => package.id).toSet(),
-      hasLength(5),
+      hasLength(6),
     );
     expect(registry.ecosystem.packageName, 'logixa_ecosystem');
     expect(registry.ecosystem.publishToPubDev, isFalse);

@@ -72,7 +72,7 @@ void main() {
     test('--version prints the CLI version and exits 0', () async {
       final result = await runCli(['--version']);
       expect(result.exitCode, ExitCodes.success);
-      expect(result.output.lines.first, contains('0.3.0'));
+      expect(result.output.lines.first, contains('0.3.1'));
     });
 
     test('no arguments prints help and exits with usage error', () async {
@@ -103,12 +103,12 @@ void main() {
   });
 
   group('list and info', () {
-    test('list --json returns the five registry packages', () async {
+    test('list --json returns the six registry packages', () async {
       final result = await runCli(['list'], json: true);
       expect(result.exitCode, ExitCodes.success);
       final payload = result.output.payloads.single as Map<String, Object?>;
       final packages = payload['packages']! as List<dynamic>;
-      expect(packages, hasLength(5));
+      expect(packages, hasLength(6));
       expect(
         packages.map((package) => (package as Map)['package']),
         containsAll([
@@ -116,6 +116,7 @@ void main() {
           'logixa_state',
           'logixa_db_sync',
           'logixa_math',
+          'logixa_router',
           'logixa_logger',
         ]),
       );
@@ -221,7 +222,7 @@ dependencies:
         final payload = result.output.payloads.single as Map<String, Object?>;
         final compatibility = payload['compatibility']! as Map<String, dynamic>;
         final packages = compatibility['packages']! as List<dynamic>;
-        expect(packages, hasLength(5));
+        expect(packages, hasLength(6));
         final byName = {
           for (final entry in packages)
             (entry as Map<String, dynamic>)['package'] as String: entry,
@@ -267,7 +268,7 @@ dependencies:
       final payload = result.output.payloads.single as Map<String, Object?>;
       final compatibility = payload['compatibility']! as Map<String, dynamic>;
       expect(compatibility['compatible'], 0);
-      expect(compatibility['incompatible'], 5);
+      expect(compatibility['incompatible'], 6);
       final packages = compatibility['packages']! as List<dynamic>;
       for (final entry in packages) {
         expect((entry as Map<String, dynamic>)['status'], 'incompatible');
@@ -288,7 +289,11 @@ dependencies:
         final payload = result.output.payloads.single as Map<String, Object?>;
         final compatibility = payload['compatibility']! as Map<String, dynamic>;
         expect(compatibility['compatible'], 0);
-        expect(compatibility['incompatible'], 5);
+        expect(compatibility['incompatible'], 6);
+        final packages = compatibility['packages']! as List<dynamic>;
+        for (final entry in packages) {
+          expect((entry as Map<String, dynamic>)['status'], 'incompatible');
+        }
       },
     );
 
@@ -316,13 +321,14 @@ dependencies:
         // Every package needs Dart 3.13+ except logixa_state (^3.8.0); the
         // project pins <3.10.0, so the 3.13+ range does not overlap and the
         // Flutter packages block on the missing Flutter SDK.
-        expect(compatibility['incompatible'], 4);
+        expect(compatibility['incompatible'], 5);
         expect(compatibility['compatible'], 1);
         for (final name in [
           'logixa_math',
           'logixa_logger',
           'logixa_design_system',
           'logixa_db_sync',
+          'logixa_router',
         ]) {
           expect(byName[name]!['status'], 'incompatible');
           expect(
@@ -331,6 +337,7 @@ dependencies:
           );
         }
         expect(byName['logixa_state']!['status'], 'compatible');
+        expect(byName['logixa_router']!['status'], 'incompatible');
       },
     );
 

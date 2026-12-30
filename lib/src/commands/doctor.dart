@@ -362,7 +362,6 @@ class DoctorCommand extends CliCommand {
   DoctorReport diagnose(CliContext context) {
     final environment = context.environment;
     final details = environment.toolDetails;
-    final engine = CompatibilityEngine(context.registry);
     final checks = <DoctorCheck>[];
     final fixes = <String>[];
 
@@ -461,6 +460,10 @@ class DoctorCommand extends CliCommand {
     );
 
     // --- Compatibility Matrix --------------------------------------------
+    // The matrix is evaluated before the SDK-range checks below so the
+    // checks and the per-package verdicts are derived from the same data
+    // and can never disagree.
+    final engine = CompatibilityEngine(context.registry);
     final packages = <PackageCompatibility>[];
     var compatible = 0;
     var setup = 0;
@@ -486,6 +489,54 @@ class DoctorCommand extends CliCommand {
             !usingPackages.contains(entry.descriptor.packageName))
           entry.descriptor.packageName,
     ];
+
+    // Every package whose verdict is a hard block gets a named check so the
+    // text report and `--json` carry the same per-package detail, not only
+    // the counts.
+    for (final entry in packages) {
+      if (entry.status != CompatibilityStatus.incompatible) continue;
+      addCheck(
+        'package-${entry.descriptor.id}',
+        'fail',
+        'Not usable here: ${entry.reasons.join(' ')}',
+      );
+      fixes.addAll(entry.reasons);
+    }
+
+    // --- SDK range checks against the registry ----------------------------
+    // A project can declare a Dart/Flutter range that is valid on its own
+    // yet excludes packages in the registry (for example `sdk: any` or a
+    // narrow lower bound). Report the exact packages that would fail to
+    // resolve so the user sees the fix before running `pub get`.
+    final blockedBySdkRange = [
+      for (final entry in packages)
+        if (entry.status == CompatibilityStatus.incompatible &&
+            entry.reasons.any((reason) => reason.contains('Widen')))
+          entry.descriptor.packageName,
+    ];
+    if (blockedBySdkRange.isNotEmpty) {
+      addCheck(
+        'registry-sdk-range',
+        'warn',
+        'The project SDK range excludes ${blockedBySdkRange.join(', ')}. '
+            'Widen `environment.sdk` / `environment.flutter` in pubspec.yaml '
+            'to use them.',
+      );
+    }
+
+    // --- Backend requirement ----------------------------------------------
+    final needsBackend = [
+      for (final entry in packages)
+        if (entry.descriptor.requiresBackend) entry.descriptor.packageName,
+    ];
+    if (needsBackend.isNotEmpty) {
+      addCheck(
+        'backend-providers',
+        'skip',
+        '${needsBackend.join(', ')} need a configured backend / sync '
+            'provider (for example Supabase) before first use.',
+      );
+    }
 
     // The CLI can diagnose any environment; failing means Dart is unusable.
     final exitCode = dart != null ? ExitCodes.success : ExitCodes.unavailable;

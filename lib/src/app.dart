@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:logixa_cli/src/commands/check_graph.dart';
 import 'package:logixa_cli/src/commands/doctor.dart';
 import 'package:logixa_cli/src/commands/inventory.dart';
 import 'package:logixa_cli/src/core/cancellation.dart';
@@ -37,12 +38,14 @@ class LogixaCli {
   final String? workingDirectoryOverride;
 
   /// CLI version reported by `logixa --version`.
-  static const String version = '0.3.0';
+  static const String version = '0.3.1';
 
   static List<CliCommand> _defaultCommands() => [
     const ListCommand(),
     const InfoCommand(),
     const DoctorCommand(),
+    const CheckCommand(),
+    const GraphCommand(),
   ];
 
   /// A read-only view of the command table.

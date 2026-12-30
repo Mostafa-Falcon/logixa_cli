@@ -33,7 +33,7 @@ void main() {
     expect(result.exitCode, 0);
     final decoded = jsonDecode('${result.stdout}') as Map<String, dynamic>;
     expect(decoded['command'], 'list');
-    expect(decoded['packages'] as List<dynamic>, hasLength(5));
+    expect(decoded['packages'] as List<dynamic>, hasLength(6));
     expect('${result.stderr}', isEmpty);
   });
 

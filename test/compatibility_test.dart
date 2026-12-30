@@ -48,8 +48,8 @@ void main() {
       projectDependencies: deps,
     );
 
-    test('registry ships the five Logixa packages and the ecosystem note', () {
-      expect(registry.packages, hasLength(5));
+    test('registry ships the six Logixa packages and the ecosystem note', () {
+      expect(registry.packages, hasLength(6));
       expect(
         registry.packages.map((package) => package.packageName),
         containsAll([
@@ -57,6 +57,7 @@ void main() {
           'logixa_state',
           'logixa_db_sync',
           'logixa_math',
+          'logixa_router',
           'logixa_logger',
         ]),
       );
@@ -160,7 +161,7 @@ void main() {
         dart: ToolVersion.tryParse('3.14.2'),
         flutter: ToolVersion.tryParse('3.50.2'),
       );
-      expect(compatible, hasLength(5));
+      expect(compatible, hasLength(6));
     });
 
     test('a non-overlapping project Dart range blocks resolution', () {

@@ -1,10 +1,39 @@
-# Logixa CLI
+# logixa_cli
+
+<!-- LOGIXA:BADGES -->
+[![pub.dev](https://img.shields.io/pub/v/logixa_cli.svg)](https://pub.dev/packages/logixa_cli)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Dart](https://img.shields.io/badge/Dart-%5E3.13.0-0175C2?logo=dart)](https://dart.dev)
+[![Logixa Digital Systems](https://img.shields.io/badge/Logixa-Digital%20Systems-111827?logo=github)](https://logixa-ds.vercel.app/)
+<!-- /LOGIXA:BADGES -->
+
+<!-- LOGIXA:COMPANY -->
+Built and maintained by **Logixa Digital Systems** — Lead Architect: Eng. Mostafa Mousa (أبو رحيم / Abu Raheem).
+
+The Logixa Developer CLI: diagnostics, compatibility checks and code generation for the Logixa package ecosystem.
+
+> [logixa-ds.vercel.app](https://logixa-ds.vercel.app/)  ·  MIT licensed  ·  Dart ^3.13.0
+<!-- /LOGIXA:COMPANY -->
 
 Unified developer experience for the Logixa package ecosystem.
 
 Logixa CLI is a **pure Dart** command line tool. It does not depend on Flutter,
 and it works with **any Dart or Flutter project** — Logixa packages are
 optional additions, never a requirement.
+
+## Installation
+
+```yaml
+dependencies:
+  logixa_cli: ^0.3.1
+```
+
+Or activate it globally as a developer tool:
+
+```bash
+dart pub global activate logixa_cli
+logixa --help
+```
 
 ## Quick start
 
@@ -19,7 +48,7 @@ Or run without activating:
 dart run bin/logixa.dart --help
 ```
 
-## Commands (0.3.0)
+## Commands (0.3.1)
 
 | Command | What it does |
 | --- | --- |
@@ -126,7 +155,7 @@ Publishing is done by `.github/workflows/publish.yml` using pub.dev trusted
 publishing (OIDC). Push a semver tag:
 
 ```bash
-git tag v0.3.0 && git push origin v0.3.0
+git tag v0.3.1 && git push origin v0.3.1
 ```
 
 or run the workflow manually from the Actions tab (`workflow_dispatch`, choose
@@ -141,6 +170,47 @@ Do not expect `dart pub publish --force` from a local terminal to complete
 unattended: it opens an interactive browser OAuth flow and prints
 `Waiting for your authorization...`. Use the tag workflow instead.
 
-## License
+<!-- LOGIXA:ECOSYSTEM -->
+## Part of the Logixa ecosystem
 
-MIT — Logixa Digital Systems.
+Every Logixa package is **standalone by default** — adopt only what you
+need. They are also designed to compose: no package depends on another,
+so you can mix and match freely without version lock-in.
+
+| Package | Use it for |
+| :--- | :--- |
+| [`logixa_design_system`](https://pub.dev/packages/logixa_design_system) | UI kit, theming and ERP widgets |
+| [`logixa_state`](https://pub.dev/packages/logixa_state) | Signals, BLoC, commands and Arabic i18n |
+| [`logixa_db_sync`](https://pub.dev/packages/logixa_db_sync) | Offline-first SQLite to Supabase sync |
+| [`logixa_math`](https://pub.dev/packages/logixa_math) | ERP, payroll, finance and geodesy math |
+| [`logixa_logger`](https://pub.dev/packages/logixa_logger) | Structured, privacy-redacting telemetry |
+| [`logixa_router`](https://pub.dev/packages/logixa_router) | Typed pure-Dart routing and navigation |
+| **`logixa_cli`** (this package) | Developer CLI: diagnostics, compatibility and codegen |
+| [`logixa_ecosystem`](https://pub.dev/packages/logixa_ecosystem) | Integration guide and verification suite |
+
+Integrations are opt-in and live in the host app, not in the libraries:
+bridge `logixa_state` to `logixa_logger` through `LxStateEngine.observer`,
+and feed `logixa_db_sync` (`SyncTelemetry.onEvent` / `SyncConfig.logger`),
+`logixa_math` (`LxMathTelemetry.onEvent`) and `logixa_router`
+(route/guard events) into `logixa_logger` with `LxTelemetryBridge`. See the
+[ecosystem guide](https://github.com/Mostafa-Falcon/logixa_ecosystem#readme)
+for end-to-end wiring, including the `LogPipeline.minLevel` gotcha that
+silently drops `debug` records.
+
+<!-- /LOGIXA:ECOSYSTEM -->
+
+<!-- LOGIXA:FOOTER -->
+## License & changelog
+
+MIT — see the [LICENSE](LICENSE) file and the [CHANGELOG](CHANGELOG.md) for release history.
+
+## Credits
+
+Developed by **Logixa Digital Systems** — Lead Architect:
+Eng. Mostafa Mousa (أبو رحيم / Abu Raheem).
+
+- **Official showcase**: [logixa-ds.vercel.app](https://logixa-ds.vercel.app/)
+- **pub.dev**: [pub.dev/packages/logixa_cli](https://pub.dev/packages/logixa_cli)
+- **Source**: [github.com/Mostafa-Falcon/logixa_cli](https://github.com/Mostafa-Falcon/logixa_cli)
+
+<!-- /LOGIXA:FOOTER -->
