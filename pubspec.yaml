@@ -1,14 +1,13 @@
 name: logixa_cli
-version: 0.2.0
+version: 0.2.1
 license: MIT
 homepage: https://logixa-ds.vercel.app/
 documentation: https://logixa-ds.vercel.app/
 issue_tracker: https://github.com/Mostafa-Falcon/logixa_cli/issues
 repository: https://github.com/Mostafa-Falcon/logixa_cli
 description: >-
-  Logixa Developer CLI — unified developer experience for the Logixa package
-  ecosystem. Pure Dart, no Flutter runtime, works with any Dart or Flutter
-  project even when it uses no Logixa library.
+  Logixa Developer CLI — diagnostics and tools for the Logixa package
+  ecosystem. Pure Dart, works in any Dart or Flutter project.
 topics:
   - cli
   - developer-tools

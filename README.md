@@ -19,7 +19,7 @@ Or run without activating:
 dart run bin/logixa.dart --help
 ```
 
-## Commands (0.2.0)
+## Commands (0.2.1)
 
 | Command | What it does |
 | --- | --- |
@@ -120,7 +120,7 @@ Publishing is done by `.github/workflows/publish.yml` using pub.dev trusted
 publishing (OIDC). Push a semver tag:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.2.1 && git push origin v0.2.1
 ```
 
 or run the workflow manually from the Actions tab (`workflow_dispatch`, choose

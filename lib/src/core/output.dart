@@ -72,6 +72,9 @@ class ConsoleOutputSink implements OutputSink {
 
 /// In-memory sink used by tests and other embedded callers.
 class BufferOutputSink implements OutputSink {
+  /// Creates an empty in-memory sink.
+  BufferOutputSink();
+
   /// Human lines written to standard output.
   final List<String> lines = [];
 

@@ -2,6 +2,12 @@
 
 All notable changes to `logixa_cli` are documented here.
 
+## 0.2.1
+
+- **pub.dev score 160/160.** Shortened the package description to the
+  60–180 character window, added an `example/`, and documented the
+  `BufferOutputSink` and `CancellationToken` constructors.
+
 ## 0.2.0
 
 - **`doctor` now actually diagnoses instead of just listing.**

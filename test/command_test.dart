@@ -66,7 +66,7 @@ void main() {
     test('--version prints the CLI version and exits 0', () async {
       final result = await runCli(['--version']);
       expect(result.exitCode, ExitCodes.success);
-      expect(result.output.lines.first, contains('0.2.0'));
+      expect(result.output.lines.first, contains('0.2.1'));
     });
 
     test('no arguments prints help and exits with usage error', () async {
