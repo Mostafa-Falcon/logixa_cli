@@ -152,5 +152,125 @@ dependencies:
       expect(output, contains('logixa_logger'));
       expect(output, contains('[USED]'));
     });
+
+    test(
+      'graph discovers the workspace root from a deeply nested directory',
+      () async {
+        final root = await Directory.systemTemp.createTemp('logixa_ws_deep_');
+        addTearDown(() => root.delete(recursive: true));
+
+        Directory('${root.path}/logixa_math/lib/src')
+            .createSync(recursive: true);
+        File('${root.path}/logixa_math/pubspec.yaml').writeAsStringSync('''
+name: logixa_math
+dependencies:
+  meta: ^1.16.0
+''');
+        Directory('${root.path}/logixa_state').createSync();
+        File('${root.path}/logixa_state/pubspec.yaml').writeAsStringSync('''
+name: logixa_state
+dependencies:
+  logixa_logger: ^1.2.2
+''');
+
+        final output = BufferOutputSink();
+        final cli = LogixaCli(
+          environmentProbe: EnvironmentProbe(
+            runner: FakeRunner(),
+            workingDirectoryOverride: Directory(
+              '${root.path}/logixa_math/lib/src',
+            ),
+          ),
+          outputFactory: (_) => output,
+        );
+
+        final exitCode = await cli.run(['graph', '--json']);
+        expect(exitCode, ExitCodes.success);
+        final payload = output.payloads.single as Map<String, Object?>;
+        expect(payload['analysisMode'], 'workspace');
+        expect(payload['analysisComplete'], isTrue);
+        expect(payload['workspaceRoot'], root.path);
+        expect(payload['crossPackageCoupling'], isTrue);
+      },
+    );
+
+    test(
+      'graph reports incomplete analysis when a sibling manifest is malformed',
+      () async {
+        final root = await Directory.systemTemp.createTemp('logixa_ws_bad_');
+        addTearDown(() => root.delete(recursive: true));
+
+        Directory('${root.path}/logixa_math').createSync();
+        File('${root.path}/logixa_math/pubspec.yaml').writeAsStringSync('''
+name: logixa_math
+dependencies:
+  meta: ^1.16.0
+''');
+        Directory('${root.path}/logixa_state').createSync();
+        // Invalid YAML: an unclosed flow mapping.
+        File('${root.path}/logixa_state/pubspec.yaml').writeAsStringSync(
+          'name: logixa_state\ndependencies: { logixa_logger: ^1.2.2',
+        );
+
+        final output = BufferOutputSink();
+        final cli = LogixaCli(
+          environmentProbe: EnvironmentProbe(
+            runner: FakeRunner(),
+            workingDirectoryOverride: Directory('${root.path}/logixa_math'),
+          ),
+          outputFactory: (_) => output,
+        );
+
+        final exitCode = await cli.run(['graph', '--json']);
+        expect(exitCode, ExitCodes.failure);
+        final payload = output.payloads.single as Map<String, Object?>;
+        expect(payload['analysisMode'], 'workspaceIncomplete');
+        expect(payload['analysisComplete'], isFalse);
+        expect(payload['ok'], isFalse);
+        // Coupling cannot be claimed when a manifest failed to parse.
+        expect(payload['crossPackageCoupling'], isNull);
+        final errors = (payload['analysisErrors']! as List<dynamic>)
+            .cast<Map<String, Object?>>();
+        expect(errors.single['package'], 'logixa_state');
+        expect(errors.single['message'], isNotEmpty);
+      },
+    );
+
+    test(
+      'graph human output never claims zero coupling on incomplete analysis',
+      () async {
+        final root = await Directory.systemTemp.createTemp(
+          'logixa_ws_bad_txt_',
+        );
+        addTearDown(() => root.delete(recursive: true));
+
+        Directory('${root.path}/logixa_math').createSync();
+        File('${root.path}/logixa_math/pubspec.yaml').writeAsStringSync('''
+name: logixa_math
+dependencies:
+  meta: ^1.16.0
+''');
+        Directory('${root.path}/logixa_state').createSync();
+        // Valid YAML, but `dependencies` is not a mapping.
+        File('${root.path}/logixa_state/pubspec.yaml')
+            .writeAsStringSync('name: logixa_state\ndependencies: not-a-map\n');
+
+        final output = BufferOutputSink();
+        final cli = LogixaCli(
+          environmentProbe: EnvironmentProbe(
+            runner: FakeRunner(),
+            workingDirectoryOverride: Directory('${root.path}/logixa_math'),
+          ),
+          outputFactory: (_) => output,
+        );
+
+        final exitCode = await cli.run(['graph']);
+        expect(exitCode, ExitCodes.failure);
+        final text = output.lines.join('\n');
+        expect(text, contains('INCOMPLETE ANALYSIS'));
+        expect(text, isNot(contains('zero cross-package coupling verified')));
+        expect(text, contains('logixa_state'));
+      },
+    );
   });
 }

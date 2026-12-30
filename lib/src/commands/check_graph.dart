@@ -134,7 +134,12 @@ class GraphCommand extends CliCommand {
     final packages = context.registry.packages;
     final knownNames = <String>{for (final p in packages) p.packageName};
 
+    // Every package manifest that could be inspected in the discovered
+    // workspace. Packages without a local checkout keep an empty edge list,
+    // while failures are surfaced instead of silently reported as "no deps".
     final inspectedEdges = <String, List<String>>{};
+    final failures = <String, String>{};
+
     final workspaceRoot = _findWorkspaceRoot(
       Directory(context.workingDirectory),
       knownNames,
@@ -144,25 +149,53 @@ class GraphCommand extends CliCommand {
         final pubspecFile = File(
           '${workspaceRoot.path}${Platform.pathSeparator}${pkg.packageName}${Platform.pathSeparator}pubspec.yaml',
         );
-        if (pubspecFile.existsSync()) {
+        if (!pubspecFile.existsSync()) continue;
+        try {
           inspectedEdges[pkg.packageName] = _readLogixaRuntimeDeps(
             pubspecFile,
             knownNames,
             excludeSelf: pkg.packageName,
           );
+        } on Object catch (error) {
+          // A malformed or unreadable manifest must never be treated as
+          // "zero cross-package coupling verified".
+          failures[pkg.packageName] = '$error';
         }
       }
     }
 
-    final mode = inspectedEdges.isEmpty ? 'catalog' : 'workspace';
+    final hasWorkspace = workspaceRoot != null;
+    // Complete only when a workspace was found, at least one package manifest
+    // was actually inspected, and every inspected manifest parsed cleanly.
+    final analysisComplete =
+        hasWorkspace && inspectedEdges.isNotEmpty && failures.isEmpty;
     final hasCoupling = inspectedEdges.values.any((deps) => deps.isNotEmpty);
+
+    // Partial/incomplete analysis still reports the package catalog, but the
+    // verdict is never promoted to a clean "no coupling" result.
+    final mode = !hasWorkspace
+        ? 'catalog'
+        : (failures.isEmpty ? 'workspace' : 'workspaceIncomplete');
+    final crossPackageCoupling = analysisComplete ? hasCoupling : null;
+
+    final exitCode = !hasWorkspace || analysisComplete
+        ? ExitCodes.success
+        : ExitCodes.failure;
 
     if (context.settings.json) {
       context.output.json({
         'schemaVersion': 1,
         'command': name,
+        'ok': analysisComplete || !hasWorkspace,
         'analysisMode': mode,
-        'crossPackageCoupling': inspectedEdges.isEmpty ? null : hasCoupling,
+        'analysisComplete': analysisComplete,
+        'workspaceRoot': workspaceRoot?.path,
+        'crossPackageCoupling': crossPackageCoupling,
+        if (failures.isNotEmpty)
+          'analysisErrors': [
+            for (final entry in failures.entries)
+              {'package': entry.key, 'message': entry.value},
+          ],
         'projectEdges': declared.toList()..sort(),
         'nodes': [
           for (final pkg in packages)
@@ -181,12 +214,23 @@ class GraphCommand extends CliCommand {
         ],
       });
     } else {
-      final summary = inspectedEdges.isEmpty
+      final summary = !hasWorkspace
           ? 'registry catalog; run inside packages root to inspect sibling manifests'
-          : (hasCoupling
-                ? 'CROSS-PACKAGE COUPLING DETECTED'
-                : 'zero cross-package coupling verified');
+          : (failures.isNotEmpty
+                ? 'INCOMPLETE ANALYSIS: ${failures.length} manifest(s) could not be parsed'
+                : (!analysisComplete
+                      ? 'no sibling manifests found to inspect'
+                      : (hasCoupling
+                            ? 'CROSS-PACKAGE COUPLING DETECTED'
+                            : 'zero cross-package coupling verified')));
       context.output.line('Logixa Dependency Graph ($summary)');
+      if (failures.isNotEmpty) {
+        for (final entry in failures.entries) {
+          context.output.line(
+            '  ! ${entry.key}: manifest could not be parsed (${entry.value})',
+          );
+        }
+      }
       context.output.line();
       for (final pkg in packages) {
         final platforms = (pkg.platforms.map((p) => p.name).toList()..sort())
@@ -202,49 +246,71 @@ class GraphCommand extends CliCommand {
           'dart:${pkg.dartConstraint}$usedMark$depNote',
         );
       }
-    }
-
-    return const CommandResult.ok();
-  }
-
-  Directory? _findWorkspaceRoot(Directory start, Set<String> packageNames) {
-    final candidates = <Directory>[start, start.parent];
-    for (final dir in candidates) {
-      if (!dir.existsSync()) continue;
-      var hits = 0;
-      for (final name in packageNames) {
-        if (File(
-          '${dir.path}${Platform.pathSeparator}$name${Platform.pathSeparator}pubspec.yaml',
-        ).existsSync()) {
-          hits++;
-        }
+      if (failures.isNotEmpty) {
+        context.output.error('Result: FAIL (incomplete graph analysis)');
       }
-      if (hits >= 2) return dir;
     }
-    return null;
+
+    return CommandResult(exitCode: exitCode);
   }
 
+  /// Walks upward from [start] until a directory that contains at least two
+  /// known package checkouts is found, stopping at the filesystem root.
+  Directory? _findWorkspaceRoot(Directory start, Set<String> packageNames) {
+    var current = start.absolute;
+    while (true) {
+      if (_isWorkspaceRoot(current, packageNames)) return current;
+      final parent = current.parent;
+      // At the filesystem root `parent.path == current.path`.
+      if (parent.path == current.path) return null;
+      current = parent;
+    }
+  }
+
+  /// Whether [dir] looks like a Logixa workspace root (two or more known
+  /// package manifests side by side).
+  bool _isWorkspaceRoot(Directory dir, Set<String> packageNames) {
+    var hits = 0;
+    for (final name in packageNames) {
+      final manifest = File(
+        '${dir.path}${Platform.pathSeparator}$name${Platform.pathSeparator}pubspec.yaml',
+      );
+      if (manifest.existsSync()) {
+        hits++;
+        if (hits >= 2) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Reads the declared Logixa runtime dependencies from [pubspecFile].
+  ///
+  /// Throws when the manifest cannot be read, is not valid YAML, or is not a
+  /// mapping, so callers can report incomplete analysis instead of a false
+  /// "zero coupling" result.
   List<String> _readLogixaRuntimeDeps(
     File pubspecFile,
     Set<String> knownNames, {
     required String excludeSelf,
   }) {
-    try {
-      final parsed = loadYaml(pubspecFile.readAsStringSync());
-      if (parsed is! YamlMap) return const <String>[];
-      final deps = parsed['dependencies'];
-      if (deps is! YamlMap) return const <String>[];
-      final found = <String>[];
-      for (final key in deps.keys) {
-        final name = key.toString();
-        if (name != excludeSelf && knownNames.contains(name)) {
-          found.add(name);
-        }
-      }
-      found.sort();
-      return found;
-    } on Object {
-      return const <String>[];
+    final parsed = loadYaml(pubspecFile.readAsStringSync());
+    if (parsed is! YamlMap) {
+      throw const FormatException('pubspec root is not a YAML mapping');
     }
+    final deps = parsed['dependencies'];
+    // A manifest without a `dependencies:` block is valid and has none.
+    if (deps == null) return const <String>[];
+    if (deps is! YamlMap) {
+      throw const FormatException('`dependencies` is not a YAML mapping');
+    }
+    final found = <String>[];
+    for (final key in deps.keys) {
+      final name = key.toString();
+      if (name != excludeSelf && knownNames.contains(name)) {
+        found.add(name);
+      }
+    }
+    found.sort();
+    return found;
   }
 }
