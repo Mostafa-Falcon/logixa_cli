@@ -38,8 +38,14 @@
       "title": "Logixa DB Sync",
       "description": "Offline-first local-to-cloud sync for Flutter with Supabase, durable retry queue and realtime changes.",
       "repository": "Mostafa-Falcon/logixa_db_sync",
-      "platforms": ["flutter", "backend"],
-      "capabilities": ["offline-first", "sync", "storage", "realtime"],
+      "platforms": ["flutter"],
+      "capabilities": [
+        "offline-first",
+        "sync",
+        "storage",
+        "realtime",
+        "requires-backend"
+      ],
       "environment": {
         "dart": "^3.13.0",
         "flutter": ">=3.24.0"

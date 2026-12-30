@@ -10,6 +10,7 @@ import 'package:logixa_cli/src/core/exit_codes.dart';
 import 'package:logixa_cli/src/core/output.dart';
 import 'package:logixa_cli/src/environment/environment.dart';
 import 'package:logixa_cli/src/registry/registry.dart';
+import 'package:logixa_cli/src/registry/registry_validator.dart';
 
 /// The Logixa CLI application: owns the command table and the run loop.
 ///
@@ -36,7 +37,7 @@ class LogixaCli {
   final String? workingDirectoryOverride;
 
   /// CLI version reported by `logixa --version`.
-  static const String version = '0.2.1';
+  static const String version = '0.3.0';
 
   static List<CliCommand> _defaultCommands() => [
     const ListCommand(),
@@ -52,13 +53,14 @@ class LogixaCli {
   /// This method never throws for expected failures: it maps [CliError]s to
   /// exit codes and prints the message to the output sink.
   Future<int> run(List<String> arguments) async {
-    final parsed = GlobalOptions.parse(arguments);
-    final options = parsed.options;
+    // Probe `--json` up front so even an option-parsing failure is reported
+    // in the requested output format.
+    final wantsJson = arguments.contains('--json');
     final settings = CliSettings(
-      json: options.json,
-      verbose: options.verbose,
-      color: !options.noColor,
-      offline: options.offline,
+      json: wantsJson,
+      verbose: arguments.any((a) => a == '--verbose' || a == '-v'),
+      color: !arguments.contains('--no-color'),
+      offline: arguments.contains('--offline'),
     );
     final output =
         outputFactory?.call(settings) ??
@@ -68,6 +70,22 @@ class LogixaCli {
           jsonMode: settings.json,
           verbose: settings.verbose,
         );
+    final GlobalOptions options;
+    final List<String> remaining;
+    try {
+      final parsed = GlobalOptions.parse(arguments);
+      options = parsed.options;
+      remaining = parsed.remaining;
+    } on UsageError catch (error) {
+      _reportError(
+        output,
+        settings.json,
+        error.code,
+        error.message,
+        exitCode: ExitCodes.usage,
+      );
+      return ExitCodes.usage;
+    }
 
     try {
       // Global flags win before any command lookup.
@@ -80,7 +98,6 @@ class LogixaCli {
         return ExitCodes.success;
       }
 
-      final remaining = parsed.remaining;
       final commandName = remaining.isEmpty ? null : remaining.first;
       final commandArguments = remaining.isEmpty
           ? const <String>[]
@@ -130,19 +147,33 @@ class LogixaCli {
         output: output,
         command: command,
         arguments: commandArguments,
+        registryPath: options.registryPath,
       );
       final result = await command.run(context, commandArguments);
       return result.exitCode;
     } on CliError catch (error) {
-      _reportError(output, settings.json, error.code, error.message);
-      return switch (error.code) {
+      final exitCode = switch (error.code) {
         'usage' => ExitCodes.usage,
         'unavailable' => ExitCodes.unavailable,
         'project' => ExitCodes.project,
         _ => ExitCodes.failure,
       };
+      _reportError(
+        output,
+        settings.json,
+        error.code,
+        error.message,
+        exitCode: exitCode,
+      );
+      return exitCode;
     } on FileSystemException catch (error) {
-      _reportError(output, settings.json, 'filesystem', error.message);
+      _reportError(
+        output,
+        settings.json,
+        'filesystem',
+        error.message,
+        exitCode: ExitCodes.failure,
+      );
       return ExitCodes.failure;
     }
   }
@@ -159,6 +190,7 @@ class LogixaCli {
     required OutputSink output,
     required CliCommand command,
     required List<String> arguments,
+    String? registryPath,
   }) async {
     final override = workingDirectoryOverride;
     final probe =
@@ -174,11 +206,30 @@ class LogixaCli {
       output: output,
       settings: settings,
       environment: environment,
-      registry: LogixaRegistry.embedded(),
+      registry: _loadRegistry(registryPath),
       cancellation: CancellationToken(),
       mode: command.mode,
       verbose: settings.verbose,
     );
+  }
+
+  /// Loads the registry for this invocation: the embedded snapshot, or the
+  /// file named by `--registry <path>`.
+  ///
+  /// A missing or invalid file is reported as a usage error naming the
+  /// offending JSON path, so a broken local registry fails fast instead of
+  /// producing wrong compatibility verdicts.
+  LogixaRegistry _loadRegistry(String? path) {
+    if (path == null) return LogixaRegistry.embedded();
+    final file = File(path);
+    if (!file.existsSync()) {
+      throw UsageError('Registry file not found: $path');
+    }
+    try {
+      return LogixaRegistry.fromFile(file);
+    } on RegistryFormatException catch (error) {
+      throw UsageError('Invalid registry file "$path": ${error.message}');
+    }
   }
 
   void _printHelp(OutputSink output, CliCommand? command) {
@@ -193,6 +244,8 @@ class LogixaCli {
         ..line('  --verbose, -v Verbose diagnostics on stderr')
         ..line('  --no-color    Disable ANSI colors')
         ..line('  --offline     Do not access the network')
+        ..line('  --registry    Use a local registry JSON file instead of the')
+        ..line('                embedded snapshot (e.g. --registry path)')
         ..line('  --version     Print the CLI version')
         ..line('  --help, -h    Show this help')
         ..line()
@@ -222,6 +275,8 @@ class LogixaCli {
       ..line('  --verbose, -v Verbose diagnostics on stderr')
       ..line('  --no-color    Disable ANSI colors')
       ..line('  --offline     Do not access the network')
+      ..line('  --registry    Use a local registry JSON file instead of the')
+      ..line('                embedded snapshot (e.g. --registry path)')
       ..line('  --version     Print the CLI version')
       ..line('  --help, -h    Show this help')
       ..line()
@@ -229,11 +284,17 @@ class LogixaCli {
       ..line('optional additions, never a requirement.');
   }
 
-  void _reportError(OutputSink output, bool json, String code, String message) {
+  void _reportError(
+    OutputSink output,
+    bool json,
+    String code,
+    String message, {
+    int? exitCode,
+  }) {
     if (json) {
       output.json({
         'schemaVersion': 1,
-        'exitCode': code == 'usage' ? ExitCodes.usage : ExitCodes.failure,
+        'exitCode': exitCode ?? ExitCodes.failure,
         'ok': false,
         'error': {'code': code, 'message': message},
       });

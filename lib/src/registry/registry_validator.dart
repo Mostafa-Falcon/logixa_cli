@@ -190,6 +190,14 @@ abstract final class RegistryValidator {
           errors.add(
             '$path.platforms[$i] must be one of dart, flutter, backend.',
           );
+        } else if (platform == 'backend') {
+          // Backend is a runtime requirement, not a host platform: keeping
+          // it here would advertise a Flutter package as usable in a
+          // standalone Dart project, which `pub get` cannot resolve.
+          errors.add(
+            '$path.platforms[$i]: "backend" is not a host platform; use '
+            'requiresBackend: true and a real platform (dart/flutter).',
+          );
         } else if (!seen.add(platform)) {
           errors.add('$path.platforms[$i] duplicates "$platform".');
         }

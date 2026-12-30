@@ -48,7 +48,8 @@
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,
-            "items": { "enum": ["dart", "flutter", "backend"] }
+            "description": "Host project types the package resolves in. Backend connectivity is expressed with requiresBackend, not here.",
+            "items": { "enum": ["dart", "flutter"] }
           },
           "capabilities": {
             "type": "array",

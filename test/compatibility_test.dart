@@ -116,6 +116,44 @@ void main() {
       expect(verdict.reasons.join(' '), contains('backend'));
     });
 
+    test('db-sync is Flutter-only: a pure Dart server cannot resolve it', () {
+      final engine = CompatibilityEngine(registry);
+      final dbSync = registry.findPackage('db-sync')!;
+      expect(dbSync.supportsDart, isFalse);
+      expect(dbSync.supportsFlutter, isTrue);
+      expect(dbSync.requiresBackend, isTrue);
+
+      final verdict = engine.evaluate(
+        dbSync,
+        env(kind: ProjectKind.dartPackage, flutter: null),
+      );
+      expect(verdict.status, CompatibilityStatus.incompatible);
+      expect(verdict.reasons.join(' '), contains('Flutter'));
+    });
+
+    test('a project without pubspec blocks every package', () {
+      final engine = CompatibilityEngine(registry);
+      final verdict = engine.evaluate(
+        registry.findPackage('math')!,
+        env(kind: ProjectKind.none),
+      );
+      expect(verdict.status, CompatibilityStatus.incompatible);
+      expect(verdict.reasons.join(' '), contains('No pubspec.yaml'));
+    });
+
+    test(
+      'a Flutter package without the Flutter SDK blocks in a Flutter app',
+      () {
+        final engine = CompatibilityEngine(registry);
+        final verdict = engine.evaluate(
+          registry.findPackage('design-system')!,
+          env(flutter: null),
+        );
+        expect(verdict.status, CompatibilityStatus.incompatible);
+        expect(verdict.reasons.join(' '), contains('Flutter is not installed'));
+      },
+    );
+
     test('a project that uses no Logixa package still gets a full matrix', () {
       final compatible = registry.compatibleWith(
         host: HostPlatform.flutter,
@@ -125,7 +163,7 @@ void main() {
       expect(compatible, hasLength(5));
     });
 
-    test('a non-overlapping project Dart range is a setup note', () {
+    test('a non-overlapping project Dart range blocks resolution', () {
       final engine = CompatibilityEngine(registry);
       // Installed SDK satisfies everything, so the default env is compatible.
       expect(
@@ -133,24 +171,57 @@ void main() {
         CompatibilityStatus.compatible,
       );
       // The project pins Dart to <3.10 while the package needs ^3.13: the
-      // installed SDK still works, but `pub get` would not resolve.
+      // installed SDK still works, but `pub get` cannot resolve the two
+      // ranges, so the package is blocked rather than merely "needs setup".
       final mismatch = engine.evaluate(
         registry.findPackage('math')!,
         env(projectSdk: '>=3.5.0 <3.10.0'),
       );
-      expect(mismatch.status, CompatibilityStatus.needsSetup);
+      expect(mismatch.status, CompatibilityStatus.incompatible);
       expect(mismatch.reasons.join(' '), contains('environment.sdk'));
+      expect(mismatch.reasons.join(' '), contains('pub get'));
     });
 
-    test('a project Flutter range outside the package range is reported', () {
+    test('adjacent project/package Dart ranges do not overlap', () {
+      final engine = CompatibilityEngine(registry);
+      // Package math needs ^3.13.0 (>=3.13.0 <4.0.0). A project range that
+      // ends exactly at 3.13.0 is exclusive and shares no version with it.
+      final boundary = engine.evaluate(
+        registry.findPackage('math')!,
+        env(projectSdk: '>=3.5.0 <3.13.0'),
+      );
+      expect(boundary.status, CompatibilityStatus.incompatible);
+
+      // A range overlapping on the boundary version is still resolvable.
+      final shared = engine.evaluate(
+        registry.findPackage('math')!,
+        env(projectSdk: '>=3.13.0 <3.14.0'),
+      );
+      expect(shared.status, CompatibilityStatus.compatible);
+    });
+
+    test('a project Flutter range outside the package range blocks', () {
       final engine = CompatibilityEngine(registry);
       final verdict = engine.evaluate(
         registry.findPackage('design-system')!,
         env(projectFlutter: '>=3.0.0 <3.47.0'),
       );
-      expect(verdict.status, CompatibilityStatus.needsSetup);
+      expect(verdict.status, CompatibilityStatus.incompatible);
       expect(verdict.reasons.join(' '), contains('environment.flutter'));
     });
+
+    test(
+      'an unparsable project range is a manual review note, not a block',
+      () {
+        final engine = CompatibilityEngine(registry);
+        final verdict = engine.evaluate(
+          registry.findPackage('math')!,
+          env(projectSdk: '>=3.13.0 <4.0.0 || ^3.12.0'),
+        );
+        expect(verdict.status, CompatibilityStatus.needsSetup);
+        expect(verdict.reasons.join(' '), contains('could not be compared'));
+      },
+    );
 
     test('installed Dart below the package floor is a blocking verdict', () {
       final engine = CompatibilityEngine(registry);

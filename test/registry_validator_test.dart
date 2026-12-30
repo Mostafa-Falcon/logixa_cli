@@ -93,6 +93,14 @@ void main() {
       expect(errorsFor(json).join('\n'), contains('platforms'));
     });
 
+    test('rejects "backend" as a platform (it is not a host platform)', () {
+      final json = validRegistry();
+      firstPackage(json)['platforms'] = <String>['flutter', 'backend'];
+      final errors = errorsFor(json).join('\n');
+      expect(errors, contains('backend'));
+      expect(errors, contains('requiresBackend'));
+    });
+
     test('an invalid version range is rejected', () {
       final json = validRegistry();
       (firstPackage(json)['environment']! as Map<String, Object?>)['dart'] =

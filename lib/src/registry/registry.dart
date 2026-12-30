@@ -7,13 +7,22 @@ import 'package:logixa_cli/src/registry/registry_validator.dart';
 
 /// The kind of host project a capability is relevant to.
 enum HostPlatform {
-  /// A pure Dart package or CLI.
+  /// A pure Dart package, CLI or standalone Dart server.
   dart,
 
-  /// A Flutter application.
+  /// A Flutter application, plugin or Flutter package.
   flutter,
 
-  /// A project that talks to a remote backend.
+  /// Legacy registry value kept for backward-compatible JSON parsing.
+  ///
+  /// It described a package that needs a backend, which is a runtime
+  /// requirement (`requiresBackend`) and not a package platform: a Flutter
+  /// package such as `logixa_db_sync` still cannot be resolved in a pure Dart
+  /// project. New registry entries must not use it; the validator rejects it.
+  @Deprecated(
+    'Backend is a runtime requirement, not a host platform; use the '
+    'requiresBackend flag instead.',
+  )
   backend,
 }
 
@@ -225,6 +234,9 @@ class LogixaRegistry {
           final platformOk = switch (host) {
             HostPlatform.dart => package.supportsDart,
             HostPlatform.flutter => package.supportsFlutter,
+            // The legacy backend value is parsed for old JSON documents;
+            // new registries express the need with requiresBackend instead.
+            // ignore: deprecated_member_use
             HostPlatform.backend => package.requiresBackend,
           };
           if (!platformOk) return false;

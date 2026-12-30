@@ -2,6 +2,31 @@
 
 All notable changes to `logixa_cli` are documented here.
 
+## 0.3.0
+
+- **Project/package SDK range conflicts now block.** When the project's
+  `environment.sdk` (or `environment.flutter`) range does not overlap a
+  package's required range, `doctor` reports the package as `[BLOCKED]` /
+  `incompatible` instead of `needsSetup`, because `pub get` cannot resolve
+  such a pair. An unparsable project range is still a manual-review note, not
+  a block. Range bounds (`^`, `>=`, `>`, `<=`, `<`, exact) are parsed strictly;
+  unsupported syntax (for example `||`) no longer silently degrades.
+- **`backend` is no longer a host platform.** `registry.json`,
+  `schema/registry.schema.json` and `RegistryValidator` reject `"backend"` in
+  `platforms`; backend connectivity is expressed with `requiresBackend: true`.
+  `logixa_db_sync` is now `platforms: ["flutter"]` with `requiresBackend: true`,
+  so a standalone Dart server is no longer told it can add it.
+  `HostPlatform.backend` is deprecated for parsing legacy registries.
+- **Wider `doctor` state matrix.** A missing `pubspec.yaml` blocks every
+  package; a Flutter-shaped project without the Flutter SDK blocks Flutter
+  packages; a project whose SDK constraint conflicts with a package is
+  blocked. Human and `--json` output are tested to agree on every verdict.
+- **`--registry <path>` global option.** Run `doctor` (and the other commands)
+  against a local registry JSON file instead of the embedded snapshot. Missing
+  or invalid files fail with a usage error (`exitCode: 64`) and a JSON error
+  envelope when `--json` is passed — including when global option parsing
+  itself fails.
+
 ## 0.2.1
 
 - **pub.dev score 160/160.** Shortened the package description to the

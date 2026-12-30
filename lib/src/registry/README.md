@@ -18,3 +18,10 @@ Rules:
   credentials.
 - **Every package is optional.** A project that uses no Logixa package is
   still a first-class target for the CLI.
+
+- **`platforms` is about resolution, `requiresBackend` is about runtime.**
+  `platforms` lists the host project shapes the package's pub dependencies can
+  resolve in (`dart`, `flutter`). A Flutter package that talks to Supabase is
+  still `flutter`-only: a standalone Dart server cannot `pub get` it. The
+  backend need is expressed with `requiresBackend: true` and never with a
+  `backend` platform entry (the validator rejects it).

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:logixa_cli/src/core/change_mode.dart';
 import 'package:logixa_cli/src/core/context.dart';
+import 'package:logixa_cli/src/core/errors.dart';
 import 'package:logixa_cli/src/core/exit_codes.dart';
 
 /// Result of running one command.
@@ -57,6 +58,7 @@ class GlobalOptions {
     this.verbose = false,
     this.noColor = false,
     this.offline = false,
+    this.registryPath,
   });
 
   /// `--version` was requested.
@@ -77,6 +79,10 @@ class GlobalOptions {
   /// `--offline` was requested.
   final bool offline;
 
+  /// `--registry <path>` value: a local registry JSON file to use instead of
+  /// the embedded snapshot, or `null` to use the embedded registry.
+  final String? registryPath;
+
   /// Parses global flags out of [arguments], returning the remainder.
   ///
   /// Unknown flags are left in the remainder so the selected command can
@@ -90,9 +96,11 @@ class GlobalOptions {
     var verbose = false;
     var noColor = false;
     var offline = false;
+    String? registryPath;
     final remaining = <String>[];
 
-    for (final argument in arguments) {
+    for (var i = 0; i < arguments.length; i++) {
+      final argument = arguments[i];
       switch (argument) {
         case '--version':
           version = true;
@@ -108,6 +116,17 @@ class GlobalOptions {
           noColor = true;
         case '--offline':
           offline = true;
+        case '--registry':
+          // The path must follow the flag and must not be another option;
+          // `--registry --json` is a usage error, never a file named `--json`.
+          final next = i + 1 < arguments.length ? arguments[i + 1] : null;
+          if (next == null || next.startsWith('-')) {
+            throw const UsageError(
+              'Missing value for --registry: expected a path to a registry '
+              'JSON file.',
+            );
+          }
+          registryPath = arguments[++i];
         default:
           remaining.add(argument);
       }
@@ -121,6 +140,7 @@ class GlobalOptions {
         verbose: verbose,
         noColor: noColor,
         offline: offline,
+        registryPath: registryPath,
       ),
       remaining: remaining,
     );

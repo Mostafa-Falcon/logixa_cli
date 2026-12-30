@@ -50,13 +50,16 @@ class CompatibilityEngine {
 
   /// Evaluates [descriptor] against the environment snapshot.
   ///
-  /// Two independent layers are checked:
+  /// Three layers are checked:
   /// 1. **Host** — the installed SDKs and the project shape. A mismatch here
   ///    blocks the package until the toolchain or project shape changes.
   /// 2. **Project** — the project's own `environment:` constraints. A
-  ///    non-overlapping range does not block at runtime (the installed SDK is
-  ///    checked separately) but `pub get` will refuse to resolve, so it is
-  ///    reported as `needsSetup` with the exact range to widen.
+  ///    non-overlapping range is a hard block for `pub get`: the resolver
+  ///    cannot satisfy both ranges, so the package is reported as
+  ///    `incompatible` (not `needsSetup`) with the exact field to widen.
+  /// 3. **Package shape** — a package that requires Flutter cannot be added
+  ///    to a project without the Flutter SDK, even when the detected project
+  ///    kind says nothing about Flutter (for example an unreadable pubspec).
   CompatibilityVerdict evaluate(
     PackageDescriptor descriptor,
     HostEnvironment environment,
@@ -65,6 +68,9 @@ class CompatibilityEngine {
     final notes = <String>[];
 
     // 1. Project shape: a pure Dart package cannot use a Flutter-only package.
+    //    An unsupported pubspec (kind == none) is handled after the range
+    //    checks below: we still report SDK mismatches for it, then block on
+    //    the missing project instead of guessing a shape.
     final kind = environment.projectKind;
     if (kind == ProjectKind.dartPackage && !descriptor.supportsDart) {
       blocking.add('Requires Flutter, but this is a pure Dart package.');
@@ -79,19 +85,21 @@ class CompatibilityEngine {
       );
     }
 
-    // 3. Installed Flutter SDK against the package's declared range. A package
-    //    with a Flutter constraint needs the Flutter SDK regardless of how
-    //    the project is shaped.
+    // 3. Installed Flutter SDK against the package's declared range. A Flutter
+    //    package (one with an `environment.flutter` constraint) cannot run
+    //    without the Flutter SDK regardless of how the project is shaped;
+    //    the only exception is a pure Dart package, already blocked above.
+    //    Flutter is probed through the process runner even when no `flutter`
+    //    executable is available, so an absent SDK is reported precisely.
     final flutterConstraint = descriptor.flutterConstraint;
-    if (flutterConstraint != null) {
+    if (flutterConstraint != null &&
+        kind != ProjectKind.dartPackage &&
+        kind != ProjectKind.none) {
       final flutter = environment.flutter;
       if (flutter == null) {
-        if (kind == ProjectKind.flutterApp ||
-            kind == ProjectKind.flutterPlugin) {
-          blocking.add(
-            'Requires Flutter $flutterConstraint; Flutter is not installed.',
-          );
-        }
+        blocking.add(
+          'Requires Flutter $flutterConstraint; Flutter is not installed.',
+        );
       } else if (!VersionConstraint.parse(flutterConstraint).allows(flutter)) {
         blocking.add(
           'Requires Flutter $flutterConstraint; installed is $flutter.',
@@ -101,36 +109,60 @@ class CompatibilityEngine {
 
     // 4. The project's own declared ranges. A project range that does not
     //    overlap the package range can never be satisfied by `pub get`,
-    //    regardless of which SDK happens to be installed; surface it as a
-    //    setup step naming the field to widen.
+    //    regardless of which SDK happens to be installed, so it blocks.
+    //    Ranges that cannot be parsed are surfaced as a manual review note.
     final projectSdk = environment.projectSdkConstraint;
     final dartConstraint = descriptor.dartConstraint;
     if (projectSdk != null) {
       final overlap = PubRanges.overlap(projectSdk, dartConstraint);
       if (overlap == false) {
-        notes.add(
+        blocking.add(
           'Project declares Dart $projectSdk, which does not overlap the '
-          'package range $dartConstraint; widen `environment.sdk` in '
-          'pubspec.yaml to include it.',
+          'package range $dartConstraint; `pub get` cannot resolve. Widen '
+          '`environment.sdk` in pubspec.yaml to include it.',
+        );
+      } else if (overlap == null) {
+        notes.add(
+          'Project Dart range "$projectSdk" could not be compared with the '
+          'package range $dartConstraint; review `environment.sdk` manually.',
         );
       }
     }
     final projectFlutter = environment.projectFlutterConstraint;
     if (projectFlutter != null &&
         flutterConstraint != null &&
-        environment.flutter != null &&
-        PubRanges.overlap(projectFlutter, flutterConstraint) == false) {
-      notes.add(
-        'Project declares Flutter $projectFlutter, which does not overlap the '
-        'package range $flutterConstraint; widen `environment.flutter` in '
-        'pubspec.yaml.',
-      );
+        environment.flutter != null) {
+      final overlap = PubRanges.overlap(projectFlutter, flutterConstraint);
+      if (overlap == false) {
+        blocking.add(
+          'Project declares Flutter $projectFlutter, which does not overlap '
+          'the package range $flutterConstraint; `pub get` cannot resolve. '
+          'Widen `environment.flutter` in pubspec.yaml.',
+        );
+      } else if (overlap == null) {
+        notes.add(
+          'Project Flutter range "$projectFlutter" could not be compared '
+          'with the package range $flutterConstraint; review '
+          '`environment.flutter` manually.',
+        );
+      }
     }
 
     // 5. Backend requirement is a setup note, never a hard failure.
+    //    A Flutter package that needs a backend is still a Flutter-only
+    //    dependency; the note only explains the extra runtime setup.
     if (descriptor.requiresBackend) {
       notes.add(
         'Needs a configured backend / sync provider before first sync.',
+      );
+    }
+
+    // 6. No recognisable project: every package is blocked because the
+    //    project shape (and therefore platform support) cannot be verified.
+    if (kind == ProjectKind.none) {
+      blocking.add(
+        'No pubspec.yaml found: run inside a Dart or Flutter project before '
+        'adding Logixa packages.',
       );
     }
 
@@ -159,6 +191,15 @@ abstract final class PubRanges {
     if (boundA == null || boundB == null) return null;
     return _lowerFitsUpper(boundA.lower, boundB.upper) &&
         _lowerFitsUpper(boundB.lower, boundA.upper);
+  }
+
+  /// Whether [constraint] can be satisfied by at least one version.
+  ///
+  /// Returns `null` for expressions the range parser does not understand.
+  static bool? isSatisfiable(String constraint) {
+    final bound = _RangeBound.parse(constraint);
+    if (bound == null) return null;
+    return _lowerFitsUpper(bound.lower, bound.upper);
   }
 
   static bool _lowerFitsUpper(_BoundPoint lower, _BoundPoint? upper) {
@@ -192,7 +233,11 @@ class _RangeBound {
     _BoundPoint? upper;
     var recognised = false;
     for (final part in parts) {
+      // A caret range must be the whole expression; mixing it with extra
+      // tokens (for example `^3.13.0 || ^3.12.0`) is not a single interval
+      // and must not be silently reduced to its first token.
       if (part.startsWith('^')) {
+        if (trimmed != part) return null;
         final min = ToolVersion.tryParse(part.substring(1));
         if (min == null) return null;
         recognised = true;
@@ -200,11 +245,13 @@ class _RangeBound {
         upper = _BoundPoint(_caretUpperBound(min), inclusive: false);
         continue;
       }
+      var consumed = false;
       for (final prefix in const ['>=', '>', '<=', '<']) {
         if (part.startsWith(prefix)) {
           final version = ToolVersion.tryParse(part.substring(prefix.length));
           if (version == null) return null;
           recognised = true;
+          consumed = true;
           switch (prefix) {
             case '>=':
               if (lower == null || version.compareTo(lower.version) > 0) {
@@ -226,6 +273,9 @@ class _RangeBound {
           break;
         }
       }
+      // Any token that is neither a bound nor an exact version means the
+      // expression is outside the subset this parser understands.
+      if (!consumed && ToolVersion.tryParse(part) == null) return null;
     }
     if (!recognised) {
       final exact = ToolVersion.tryParse(trimmed);

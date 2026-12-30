@@ -19,7 +19,7 @@ Or run without activating:
 dart run bin/logixa.dart --help
 ```
 
-## Commands (0.2.1)
+## Commands (0.3.0)
 
 | Command | What it does |
 | --- | --- |
@@ -28,8 +28,10 @@ dart run bin/logixa.dart --help
 | `logixa doctor` | Diagnose the Dart/Flutter environment, the current project and every Logixa package against it. |
 
 Global options: `--json`, `--verbose` / `-v`, `--no-color`, `--offline`,
-`--version`, `--help` / `-h`. Global options may appear before or after the
-command name.
+`--registry <path>`, `--version`, `--help` / `-h`. Global options may appear
+before or after the command name. `--registry` points the CLI at a local
+registry JSON file instead of the embedded snapshot (for example
+`logixa doctor --registry ./registry.json`).
 
 ## `logixa doctor`
 
@@ -38,8 +40,12 @@ command name.
 - The detected toolchain (`dart`, `flutter`) and project kind
   (`flutter app`, `flutter plugin`, `dart package`, or none).
 - For every Logixa package: `[OK]` when it can be added to this project,
-  `[BLOCKED]` when an SDK constraint or platform is incompatible, with the
-  reason.
+  `[SETUP]` when it can be used after configuration (for example a backend),
+  `[BLOCKED]` when an SDK constraint, project shape or missing `pubspec.yaml`
+  makes it incompatible, with the exact reason and fix.
+- A project `environment.sdk` / `environment.flutter` range that does not
+  overlap a package's range is a hard block, because `pub get` cannot resolve
+  it.
 - `Can add:` — packages that are compatible right now.
 - `Result:` — a one-line summary; the process exits `69` when the Dart SDK is
   missing and `0` otherwise.
@@ -120,7 +126,7 @@ Publishing is done by `.github/workflows/publish.yml` using pub.dev trusted
 publishing (OIDC). Push a semver tag:
 
 ```bash
-git tag v0.2.1 && git push origin v0.2.1
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 or run the workflow manually from the Actions tab (`workflow_dispatch`, choose
