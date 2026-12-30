@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:logixa_cli/logixa_cli.dart';
 import 'package:test/test.dart';
 
@@ -62,7 +64,7 @@ dependencies:
     });
 
     test(
-      'graph reports zero cross-package coupling and project usage',
+      'graph reports catalog mode when sibling checkouts are absent',
       () async {
         final result = await runCli(
           ['graph'],
@@ -79,12 +81,56 @@ dependencies:
         expect(result.exitCode, ExitCodes.success);
         final payload = result.output.payloads.single as Map<String, Object?>;
         expect(payload['command'], 'graph');
-        expect(payload['crossPackageCoupling'], isFalse);
+        expect(payload['analysisMode'], 'catalog');
+        expect(payload['crossPackageCoupling'], isNull);
         final nodes = (payload['nodes']! as List<dynamic>)
             .cast<Map<String, Object?>>();
         final mathNode = nodes.firstWhere((n) => n['package'] == 'logixa_math');
         expect(mathNode['usedInProject'], isTrue);
         expect(mathNode['dependsOnLogixa'], isEmpty);
+      },
+    );
+
+    test(
+      'graph inspects sibling workspace manifests and detects coupling',
+      () async {
+        final root = await Directory.systemTemp.createTemp('logixa_ws_');
+        addTearDown(() => root.delete(recursive: true));
+
+        Directory('${root.path}/logixa_math').createSync();
+        File('${root.path}/logixa_math/pubspec.yaml').writeAsStringSync('''
+name: logixa_math
+dependencies:
+  meta: ^1.16.0
+''');
+        Directory('${root.path}/logixa_state').createSync();
+        File('${root.path}/logixa_state/pubspec.yaml').writeAsStringSync('''
+name: logixa_state
+dependencies:
+  logixa_logger: ^1.2.2
+''');
+
+        final output = BufferOutputSink();
+        final cli = LogixaCli(
+          environmentProbe: EnvironmentProbe(
+            runner: FakeRunner(),
+            workingDirectoryOverride: Directory('${root.path}/logixa_math'),
+          ),
+          outputFactory: (_) => output,
+        );
+
+        final exitCode = await cli.run(['graph', '--json']);
+        expect(exitCode, ExitCodes.success);
+        final payload = output.payloads.single as Map<String, Object?>;
+        expect(payload['analysisMode'], 'workspace');
+        expect(payload['crossPackageCoupling'], isTrue);
+
+        final nodes = (payload['nodes']! as List<dynamic>)
+            .cast<Map<String, Object?>>();
+        final stateNode = nodes.firstWhere(
+          (n) => n['package'] == 'logixa_state',
+        );
+        expect(stateNode['dependsOnLogixa'], ['logixa_logger']);
       },
     );
 
@@ -102,7 +148,7 @@ dependencies:
 
       expect(result.exitCode, ExitCodes.success);
       final output = result.output.lines.join('\n');
-      expect(output, contains('cross-package coupling: none'));
+      expect(output, contains('registry catalog'));
       expect(output, contains('logixa_logger'));
       expect(output, contains('[USED]'));
     });

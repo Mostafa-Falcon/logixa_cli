@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:logixa_cli/src/commands/doctor.dart';
 import 'package:logixa_cli/src/core/command.dart';
 import 'package:logixa_cli/src/core/context.dart';
 import 'package:logixa_cli/src/core/exit_codes.dart';
 import 'package:logixa_cli/src/environment/environment.dart';
+import 'package:yaml/yaml.dart';
 
 /// Validates that the Logixa packages declared in the current project resolve
 /// cleanly against the host environment and project SDK constraints.
@@ -112,7 +115,8 @@ class CheckCommand extends CliCommand {
   }
 }
 
-/// Prints the zero-coupling dependency and platform graph for Logixa packages.
+/// Inspects declared Logixa dependencies in the current project (and any
+/// sibling workspace checkouts) to build the dependency & platform graph.
 class GraphCommand extends CliCommand {
   /// Creates the `graph` command.
   const GraphCommand();
@@ -128,12 +132,38 @@ class GraphCommand extends CliCommand {
   Future<CommandResult> run(CliContext context, List<String> arguments) async {
     final declared = context.environment.projectDependencies;
     final packages = context.registry.packages;
+    final knownNames = <String>{for (final p in packages) p.packageName};
+
+    final inspectedEdges = <String, List<String>>{};
+    final workspaceRoot = _findWorkspaceRoot(
+      Directory(context.workingDirectory),
+      knownNames,
+    );
+    if (workspaceRoot != null) {
+      for (final pkg in packages) {
+        final pubspecFile = File(
+          '${workspaceRoot.path}${Platform.pathSeparator}${pkg.packageName}${Platform.pathSeparator}pubspec.yaml',
+        );
+        if (pubspecFile.existsSync()) {
+          inspectedEdges[pkg.packageName] = _readLogixaRuntimeDeps(
+            pubspecFile,
+            knownNames,
+            excludeSelf: pkg.packageName,
+          );
+        }
+      }
+    }
+
+    final mode = inspectedEdges.isEmpty ? 'catalog' : 'workspace';
+    final hasCoupling = inspectedEdges.values.any((deps) => deps.isNotEmpty);
 
     if (context.settings.json) {
       context.output.json({
         'schemaVersion': 1,
         'command': name,
-        'crossPackageCoupling': false,
+        'analysisMode': mode,
+        'crossPackageCoupling': inspectedEdges.isEmpty ? null : hasCoupling,
+        'projectEdges': declared.toList()..sort(),
         'nodes': [
           for (final pkg in packages)
             {
@@ -145,27 +175,76 @@ class GraphCommand extends CliCommand {
                 'flutter': pkg.flutterConstraint,
               'requiresBackend': pkg.requiresBackend,
               'usedInProject': declared.contains(pkg.packageName),
-              'dependsOnLogixa': const <String>[],
+              'dependsOnLogixa':
+                  inspectedEdges[pkg.packageName] ?? const <String>[],
             },
         ],
       });
     } else {
-      context.output.line(
-        'Logixa Architecture Graph (cross-package coupling: none)',
-      );
+      final summary = inspectedEdges.isEmpty
+          ? 'registry catalog; run inside packages root to inspect sibling manifests'
+          : (hasCoupling
+                ? 'CROSS-PACKAGE COUPLING DETECTED'
+                : 'zero cross-package coupling verified');
+      context.output.line('Logixa Dependency Graph ($summary)');
       context.output.line();
       for (final pkg in packages) {
         final platforms = (pkg.platforms.map((p) => p.name).toList()..sort())
             .join(', ');
         final usedMark = declared.contains(pkg.packageName) ? ' [USED]' : '';
+        final deps = inspectedEdges[pkg.packageName];
+        final depNote = deps != null && deps.isNotEmpty
+            ? ' deps=${deps.join(",")}'
+            : '';
         final backendMark = pkg.requiresBackend ? ' +backend' : '';
         context.output.line(
           '${pkg.packageName.padRight(22)} -> [$platforms$backendMark] '
-          'dart:${pkg.dartConstraint}$usedMark',
+          'dart:${pkg.dartConstraint}$usedMark$depNote',
         );
       }
     }
 
     return const CommandResult.ok();
+  }
+
+  Directory? _findWorkspaceRoot(Directory start, Set<String> packageNames) {
+    final candidates = <Directory>[start, start.parent];
+    for (final dir in candidates) {
+      if (!dir.existsSync()) continue;
+      var hits = 0;
+      for (final name in packageNames) {
+        if (File(
+          '${dir.path}${Platform.pathSeparator}$name${Platform.pathSeparator}pubspec.yaml',
+        ).existsSync()) {
+          hits++;
+        }
+      }
+      if (hits >= 2) return dir;
+    }
+    return null;
+  }
+
+  List<String> _readLogixaRuntimeDeps(
+    File pubspecFile,
+    Set<String> knownNames, {
+    required String excludeSelf,
+  }) {
+    try {
+      final parsed = loadYaml(pubspecFile.readAsStringSync());
+      if (parsed is! YamlMap) return const <String>[];
+      final deps = parsed['dependencies'];
+      if (deps is! YamlMap) return const <String>[];
+      final found = <String>[];
+      for (final key in deps.keys) {
+        final name = key.toString();
+        if (name != excludeSelf && knownNames.contains(name)) {
+          found.add(name);
+        }
+      }
+      found.sort();
+      return found;
+    } on Object {
+      return const <String>[];
+    }
   }
 }
