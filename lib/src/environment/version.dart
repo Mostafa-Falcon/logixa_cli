@@ -18,8 +18,9 @@ class ToolVersion implements Comparable<ToolVersion> {
 
   /// Parses `3.14.2` or `3.14.2-beta.1`; returns `null` when not parseable.
   static ToolVersion? tryParse(String raw) {
-    final match = RegExp(r'^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?')
-        .firstMatch(raw.trim());
+    final match = RegExp(
+      r'^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$',
+    ).firstMatch(raw.trim());
     if (match == null) return null;
     return ToolVersion(
       int.parse(match.group(1)!),
@@ -54,9 +55,72 @@ class ToolVersion implements Comparable<ToolVersion> {
     final mine = preRelease;
     final theirs = other.preRelease;
     if (mine == null && theirs == null) return 0;
+    // A pre-release has lower precedence than the matching normal release.
     if (mine == null) return 1;
     if (theirs == null) return -1;
-    return mine.compareTo(theirs);
+    // SemVer 2.0.0 §11.4: identifiers are compared dot by dot; numeric
+    // identifiers numerically (with leading zeros ignored), alphanumeric ones
+    // lexically, and a numeric identifier always has lower precedence than an
+    // alphanumeric one. A shorter list has lower precedence when all compared
+    // identifiers are equal.
+    final mineParts = mine.split('.');
+    final theirsParts = theirs.split('.');
+    final length = mineParts.length < theirsParts.length
+        ? mineParts.length
+        : theirsParts.length;
+    for (var i = 0; i < length; i++) {
+      final comparison = _compareIdentifier(mineParts[i], theirsParts[i]);
+      if (comparison != 0) return comparison;
+    }
+    return mineParts.length.compareTo(theirsParts.length);
+  }
+
+  @override
+  String toString() =>
+      '$major.$minor.$patch${preRelease == null ? '' : '-$preRelease'}';
+
+  /// Value equality: two versions with the same precedence are equal
+  /// (build metadata, when present, does not affect precedence).
+  @override
+  bool operator ==(Object other) =>
+      other is ToolVersion && compareTo(other) == 0;
+
+  /// Hash code consistent with [==]: identifiers are normalized through
+  /// their numeric value so `beta.01` and `beta.1` hash alike.
+  @override
+  int get hashCode {
+    final parts = preRelease?.split('.');
+    final normalized = parts
+        ?.map((part) {
+          final numeric = _parseNumericIdentifier(part);
+          return numeric == null ? part : numeric.toString();
+        })
+        .join('.');
+    return Object.hash(major, minor, patch, normalized);
+  }
+
+  static int _compareIdentifier(String a, String b) {
+    final aNumeric = _parseNumericIdentifier(a);
+    final bNumeric = _parseNumericIdentifier(b);
+    if (aNumeric != null && bNumeric != null) {
+      return aNumeric.compareTo(bNumeric);
+    }
+    if (aNumeric != null) return -1;
+    if (bNumeric != null) return 1;
+    return a.compareTo(b);
+  }
+
+  /// Parses a purely numeric SemVer identifier.
+  ///
+  /// `int.tryParse` alone would also accept a leading `+` or `-` (e.g. `+1`
+  /// or `-1`), which are not numeric identifiers per SemVer 2.0.0 §9.
+  static int? _parseNumericIdentifier(String identifier) {
+    if (identifier.isEmpty) return null;
+    for (var i = 0; i < identifier.length; i++) {
+      final codeUnit = identifier.codeUnitAt(i);
+      if (codeUnit < 0x30 || codeUnit > 0x39) return null;
+    }
+    return int.tryParse(identifier);
   }
 
   int _compareCore(ToolVersion other) {
@@ -64,19 +128,6 @@ class ToolVersion implements Comparable<ToolVersion> {
     if (minor != other.minor) return minor.compareTo(other.minor);
     return patch.compareTo(other.patch);
   }
-
-  @override
-  String toString() =>
-      '$major.$minor.$patch${preRelease == null ? '' : '-$preRelease'}';
-
-  /// Value equality: two versions with the same numbers are equal.
-  @override
-  bool operator ==(Object other) =>
-      other is ToolVersion && compareTo(other) == 0;
-
-  /// Hash code consistent with [==].
-  @override
-  int get hashCode => Object.hash(major, minor, patch, preRelease);
 }
 
 /// A parsed `pubspec.yaml` environment constraint.
@@ -159,8 +210,15 @@ class CaretConstraint extends VersionConstraint {
   bool allows(ToolVersion version) {
     if (version.isLowerThan(minimum)) return false;
     // Pub caret semantics: `^x.y.z` means `>=x.y.z <(x+1).0.0` for x >= 1.
-    // For 0.x.y the upper bound is the next minor instead.
+    // For 0.x.y the upper bound is the next minor instead: `^0.2.3` is
+    // `>=0.2.3 <0.3.0`.
     if (minimum.major == 0) {
+      if (minimum.minor == 0) {
+        // `^0.0.z` only allows the same patch: `^0.0.3` is `<0.0.4`.
+        return version.major == 0 &&
+            version.minor == 0 &&
+            version.patch == minimum.patch;
+      }
       return version.major == 0 && version.minor == minimum.minor;
     }
     return version.major == minimum.major;

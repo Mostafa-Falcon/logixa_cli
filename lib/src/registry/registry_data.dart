@@ -16,7 +16,7 @@ const String embeddedRegistryJson = '''
       "platforms": ["flutter"],
       "capabilities": ["ui", "theming", "responsive", "rtl", "widgets"],
       "environment": {
-        "dart": ">=3.13.0 <4.0.0",
+        "dart": "^3.13.0",
         "flutter": ">=3.47.0"
       },
       "requiresBackend": false,
@@ -31,7 +31,8 @@ const String embeddedRegistryJson = '''
       "platforms": ["dart", "flutter"],
       "capabilities": ["state", "reactive", "scoped"],
       "environment": {
-        "dart": ">=3.8.0 <4.0.0"
+        "dart": "^3.8.0",
+        "flutter": ">=3.24.0"
       },
       "requiresBackend": false,
       "optional": true
@@ -45,7 +46,7 @@ const String embeddedRegistryJson = '''
       "platforms": ["flutter", "backend"],
       "capabilities": ["offline-first", "sync", "storage", "realtime"],
       "environment": {
-        "dart": ">=3.13.0 <4.0.0",
+        "dart": "^3.13.0",
         "flutter": ">=3.24.0"
       },
       "requiresBackend": true,
@@ -60,7 +61,7 @@ const String embeddedRegistryJson = '''
       "platforms": ["dart", "flutter"],
       "capabilities": ["math", "finance", "algorithms"],
       "environment": {
-        "dart": ">=3.13.0 <4.0.0"
+        "dart": "^3.13.0"
       },
       "requiresBackend": false,
       "optional": true
@@ -74,7 +75,7 @@ const String embeddedRegistryJson = '''
       "platforms": ["dart", "flutter"],
       "capabilities": ["logging", "observability", "diagnostics"],
       "environment": {
-        "dart": ">=3.13.0 <4.0.0"
+        "dart": "^3.13.0"
       },
       "requiresBackend": false,
       "optional": true

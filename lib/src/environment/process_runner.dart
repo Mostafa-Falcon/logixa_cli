@@ -42,7 +42,14 @@ abstract interface class ProcessRunner {
 /// Real runner backed by `dart:io`'s [Process.run].
 class IoProcessRunner implements ProcessRunner {
   /// Creates an IO process runner.
-  const IoProcessRunner();
+  const IoProcessRunner({this.timeout = const Duration(seconds: 15)});
+
+  /// Upper bound for one tool invocation.
+  ///
+  /// A hung `flutter` wrapper (assertion prompts, first-run setup, ...) must
+  /// never freeze a diagnosis command forever: the probe turns a timeout into
+  /// "tool unavailable" instead.
+  final Duration timeout;
 
   @override
   Future<ProcessResultData> run(
@@ -58,7 +65,7 @@ class IoProcessRunner implements ProcessRunner {
         workingDirectory: workingDirectory,
         environment: environment,
         runInShell: Platform.isWindows,
-      );
+      ).timeout(timeout);
       return ProcessResultData(
         exitCode: result.exitCode,
         stdout: '${result.stdout}',
@@ -71,6 +78,12 @@ class IoProcessRunner implements ProcessRunner {
         exitCode: 127,
         stdout: '',
         stderr: error.message,
+      );
+    } on TimeoutException {
+      return ProcessResultData(
+        exitCode: 124,
+        stdout: '',
+        stderr: '$executable timed out after ${timeout.inSeconds}s',
       );
     }
   }

@@ -33,6 +33,22 @@ void main() {
         lessThan(0),
       );
     });
+
+    test('pre-release identifiers follow SemVer 2.0.0 precedence', () {
+      int compare(String a, String b) =>
+          ToolVersion.tryParse(a)!.compareTo(ToolVersion.tryParse(b)!);
+
+      // Numeric identifiers compare numerically, not lexically.
+      expect(compare('3.14.2-beta.2', '3.14.2-beta.10'), lessThan(0));
+      // A numeric identifier is lower than an alphanumeric one.
+      expect(compare('3.14.2-1', '3.14.2-alpha'), lessThan(0));
+      // A shorter identifier list is lower when the prefix is equal.
+      expect(compare('3.14.2-alpha', '3.14.2-alpha.1'), lessThan(0));
+      // Alphanumeric identifiers compare lexically.
+      expect(compare('3.14.2-alpha', '3.14.2-beta'), lessThan(0));
+      // Release > pre-release of the same core version.
+      expect(compare('3.14.2-rc.1', '3.14.2'), lessThan(0));
+    });
   });
 
   group('VersionConstraint', () {
@@ -43,6 +59,19 @@ void main() {
       expect(constraint.allows(ToolVersion.tryParse('3.12.9')!), isFalse);
       expect(constraint.allows(ToolVersion.tryParse('4.0.0')!), isFalse);
       expect(constraint.allows(ToolVersion.tryParse('3.12.9')!), isFalse);
+    });
+
+    test('caret follows pub semantics for 0.x and 0.0.x versions', () {
+      final minor = VersionConstraint.parse('^0.2.3');
+      expect(minor.allows(ToolVersion.tryParse('0.2.3')!), isTrue);
+      expect(minor.allows(ToolVersion.tryParse('0.2.9')!), isTrue);
+      expect(minor.allows(ToolVersion.tryParse('0.3.0')!), isFalse);
+
+      // `^0.0.z` is a patch-level band: only the same patch is allowed.
+      final patch = VersionConstraint.parse('^0.0.3');
+      expect(patch.allows(ToolVersion.tryParse('0.0.3')!), isTrue);
+      expect(patch.allows(ToolVersion.tryParse('0.0.4')!), isFalse);
+      expect(patch.allows(ToolVersion.tryParse('0.1.0')!), isFalse);
     });
 
     test('comparison operators behave as expected', () {

@@ -16,7 +16,9 @@ export 'src/commands/doctor.dart'
         CompatibilityEngine,
         CompatibilityStatus,
         CompatibilityVerdict,
-        DoctorCommand;
+        DoctorCommand,
+        PackageCompatibility,
+        PubRanges;
 export 'src/commands/doctor_report.dart'
     show DoctorCheck, DoctorReport, printDoctorReport;
 export 'src/commands/inventory.dart' show InfoCommand, ListCommand;
@@ -42,7 +44,14 @@ export 'src/environment/version.dart'
         ToolVersion,
         UnsupportedConstraint,
         VersionConstraint;
-export 'src/registry/pub_dev_client.dart' show PubDevClient;
+export 'src/registry/pub_dev_client.dart'
+    show
+        PubDevClient,
+        PubDevError,
+        PubDevFailure,
+        PubDevFailureKind,
+        PubDevResult,
+        PubDevSuccess;
 export 'src/registry/registry.dart'
     show
         CompatibilityRow,
@@ -51,3 +60,5 @@ export 'src/registry/registry.dart'
         LogixaRegistry,
         PackageDescriptor,
         platformFromName;
+export 'src/registry/registry_validator.dart'
+    show RegistryFormatException, RegistryValidator;

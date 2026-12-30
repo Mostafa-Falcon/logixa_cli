@@ -36,7 +36,7 @@ class LogixaCli {
   final String? workingDirectoryOverride;
 
   /// CLI version reported by `logixa --version`.
-  static const String version = '0.1.0';
+  static const String version = '0.2.0';
 
   static List<CliCommand> _defaultCommands() => [
     const ListCommand(),

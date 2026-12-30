@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:logixa_cli/src/environment/version.dart';
 import 'package:logixa_cli/src/registry/registry_data.dart';
+import 'package:logixa_cli/src/registry/registry_validator.dart';
 
 /// The kind of host project a capability is relevant to.
 enum HostPlatform {
@@ -132,26 +133,45 @@ class LogixaRegistry {
 
   /// Parses the embedded registry snapshot shipped with the CLI.
   factory LogixaRegistry.embedded() {
-    final decoded = jsonDecode(_embeddedJson) as Map<String, dynamic>;
+    final decoded = jsonDecode(_embeddedJson);
     return LogixaRegistry.fromJson(decoded);
   }
 
   /// Parses a registry JSON document from [file].
+  ///
+  /// Throws [RegistryFormatException] when the file is not valid JSON or does
+  /// not match the schema, so a broken registry never turns into a null
+  /// dereference deep inside a command.
   factory LogixaRegistry.fromFile(File file) {
-    final decoded = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(file.readAsStringSync());
+    } on FormatException catch (error) {
+      throw RegistryFormatException(r'$', 'Invalid JSON: ${error.message}');
+    }
     return LogixaRegistry.fromJson(decoded);
   }
 
-  /// Parses an already-decoded registry JSON object.
-  factory LogixaRegistry.fromJson(Map<String, dynamic> json) {
-    final rawPackages = (json['packages'] as List<dynamic>? ?? const [])
-        .cast<Map<String, dynamic>>();
-    final packages = rawPackages.map(_parsePackage).toList(growable: false);
+  /// Parses and validates an already-decoded registry JSON document.
+  ///
+  /// The whole document is validated up front; any violation raises a
+  /// [RegistryFormatException] naming the offending path.
+  factory LogixaRegistry.fromJson(Object? json) {
+    RegistryValidator.requireValid(json);
+    final map = json! as Map<String, dynamic>;
+    final rawPackages = map['packages'] as List<dynamic>;
+    final packages = rawPackages
+        .cast<Map<String, dynamic>>()
+        .map(_parsePackage)
+        .toList(growable: false);
+    final ecosystem = map['ecosystem'];
     return LogixaRegistry(
-      schemaVersion: json['schemaVersion'] as int? ?? 1,
-      source: json['source'] as String? ?? 'embedded',
+      schemaVersion: map['schemaVersion'] as int,
+      source: map['source'] as String,
       packages: packages,
-      ecosystem: _parseEcosystem(json['ecosystem'] as Map<String, dynamic>?),
+      ecosystem: ecosystem == null
+          ? const EcosystemInfo.empty()
+          : _parseEcosystem(ecosystem as Map<String, dynamic>),
     );
   }
 
@@ -224,13 +244,15 @@ class LogixaRegistry {
   }
 
   static PackageDescriptor _parsePackage(Map<String, dynamic> json) {
-    final environment = json['environment'] as Map<String, dynamic>? ?? {};
-    final platforms = (json['platforms'] as List<dynamic>? ?? const [])
+    // Shapes are guaranteed by RegistryValidator.requireValid before this
+    // runs, so the casts here are safe by construction.
+    final environment = json['environment'] as Map<String, dynamic>;
+    final platforms = (json['platforms'] as List<dynamic>)
         .cast<String>()
         .map(platformFromName)
         .whereType<HostPlatform>()
         .toSet();
-    final capabilities = (json['capabilities'] as List<dynamic>? ?? const [])
+    final capabilities = (json['capabilities'] as List<dynamic>)
         .cast<String>()
         .toSet();
     return PackageDescriptor(
@@ -243,13 +265,12 @@ class LogixaRegistry {
       capabilities: capabilities,
       dartConstraint: environment['dart'] as String,
       flutterConstraint: environment['flutter'] as String?,
-      requiresBackend: json['requiresBackend'] as bool? ?? false,
-      optional: json['optional'] as bool? ?? true,
+      requiresBackend: json['requiresBackend'] as bool,
+      optional: json['optional'] as bool,
     );
   }
 
-  static EcosystemInfo _parseEcosystem(Map<String, dynamic>? json) {
-    if (json == null) return const EcosystemInfo.empty();
+  static EcosystemInfo _parseEcosystem(Map<String, dynamic> json) {
     return EcosystemInfo(
       packageName: json['packageName'] as String? ?? 'logixa_ecosystem',
       repository: json['repository'] as String? ?? '',

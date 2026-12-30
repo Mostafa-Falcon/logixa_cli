@@ -66,7 +66,7 @@ void main() {
     test('--version prints the CLI version and exits 0', () async {
       final result = await runCli(['--version']);
       expect(result.exitCode, ExitCodes.success);
-      expect(result.output.lines.first, contains('0.1.0'));
+      expect(result.output.lines.first, contains('0.2.0'));
     });
 
     test('no arguments prints help and exits with usage error', () async {
@@ -200,6 +200,69 @@ dependencies:
       expect(text, contains('LOGIXA / DOCTOR'));
       expect(text, contains('Result:'));
       expect(text, contains('Compatibility:'));
+    });
+
+    test(
+      'doctor JSON includes per-package verdicts and recommendations',
+      () async {
+        final result = await runCli(
+          ['doctor'],
+          flutter: null,
+          pubspec: 'name: plain\nenvironment:\n  sdk: ^3.13.0\n',
+          json: true,
+        );
+        expect(result.exitCode, ExitCodes.success);
+        final payload = result.output.payloads.single as Map<String, Object?>;
+        final compatibility = payload['compatibility']! as Map<String, dynamic>;
+        final packages = compatibility['packages']! as List<dynamic>;
+        expect(packages, hasLength(5));
+        final byName = {
+          for (final entry in packages)
+            (entry as Map<String, dynamic>)['package'] as String: entry,
+        };
+        expect(byName['logixa_math']!['status'], 'compatible');
+        expect(byName['logixa_design_system']!['status'], 'incompatible');
+        expect(
+          (byName['logixa_design_system']!['reasons']! as List<dynamic>).join(
+            ' ',
+          ),
+          contains('Flutter'),
+        );
+        final recommendations = payload['recommendations']! as List<dynamic>;
+        expect(recommendations, contains('logixa_math'));
+        expect(recommendations, isNot(contains('logixa_design_system')));
+      },
+    );
+
+    test(
+      'doctor flags a project whose Dart constraint excludes the package',
+      () async {
+        final result = await runCli(
+          ['doctor'],
+          flutter: null,
+          pubspec: 'name: pinned\nenvironment:\n  sdk: ">=3.5.0 <3.10.0"\n',
+          json: true,
+        );
+        expect(result.exitCode, ExitCodes.success);
+        final payload = result.output.payloads.single as Map<String, Object?>;
+        final fixes = payload['fixes']! as List<dynamic>;
+        expect(fixes.join(' '), contains('environment.sdk'));
+        final checks = payload['checks']! as List<dynamic>;
+        final constraint = checks.firstWhere(
+          (check) => (check as Map)['name'] == 'project-dart-constraint',
+        ) as Map<String, dynamic>;
+        expect(constraint['status'], 'warn');
+      },
+    );
+
+    test('doctor human output lists per-package verdicts', () async {
+      final result = await runCli([
+        'doctor',
+      ], pubspec: 'name: plain\nenvironment:\n  sdk: ^3.13.0\n');
+      final text = result.output.lines.join('\n');
+      expect(text, contains('logixa_math'));
+      expect(text, contains('logixa_design_system'));
+      expect(text, contains('[BLOCKED]'));
     });
   });
 }

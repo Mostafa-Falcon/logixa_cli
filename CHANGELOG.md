@@ -2,6 +2,35 @@
 
 All notable changes to `logixa_cli` are documented here.
 
+## 0.2.0
+
+- **`doctor` now actually diagnoses instead of just listing.**
+  - Per-package verdicts from the Compatibility Matrix: `[OK]` / `[BLOCKED]`
+    with the blocking reason (Dart SDK constraint, Flutter SDK constraint,
+    platform), plus `Can add:` and a `Result:` summary line.
+  - Project kind detection gained `flutter plugin` and `dart package`, and
+    plugin manifests are recognised before apps.
+  - `--json` includes `compatibility.packages`, `recommendations` and `fixes`.
+  - Exit code is `69` when the Dart SDK cannot be found, `0` otherwise.
+- **SemVer fixes.** Pre-release precedence, `^0.0.z` ranges and hashCode
+  normalisation now follow the spec.
+- **Process runner.** `IoProcessRunner` takes a default 15 s timeout and exits
+  with code `124` when a probe times out instead of hanging the CLI.
+- **Registry validation.** `registry.json` is validated against the schema on
+  every load (`RegistryValidator`, `RegistryFormatException`); a broken or
+  hand-edited registry fails fast instead of yielding wrong verdicts. The
+  embedded mirror is kept byte-identical and guarded by a test.
+- **Typed pub.dev client.** `PubDevClient` now returns a sealed
+  `PubDevResult` (`PubDevSuccess` / `PubDevError`) with a
+  `PubDevFailureKind` (`offline`, `notFound`, `network`, `http`,
+  `invalidResponse`), honours an `offline` setting, and supports a per-call
+  timeout. `latestVersion` remains as the `String?` convenience wrapper.
+- **Global options may appear anywhere** on the command line.
+- **Publish workflow.** Added `.github/workflows/publish.yml` (pub.dev OIDC
+  trusted publishing, tag `vX.Y.Z`, `flutter-release` approval environment).
+- Tests: 63 total (new suites for the pub.dev client, registry validation and
+  version precedence).
+
 ## 0.1.0
 
 Initial CLI foundation (Phase 0) + vertical-slice first commands.

@@ -34,6 +34,8 @@ void main() {
       String? flutter = '3.50.2',
       ProjectKind kind = ProjectKind.flutterApp,
       Set<String> deps = const {},
+      String? projectSdk = '^3.13.0',
+      String? projectFlutter,
     }) => HostEnvironment(
       operatingSystem: 'windows',
       dartVersion: dart,
@@ -41,8 +43,8 @@ void main() {
       workingDirectory: r'C:\work\app',
       projectKind: kind,
       projectName: 'app',
-      projectSdkConstraint: '^3.13.0',
-      projectFlutterConstraint: null,
+      projectSdkConstraint: projectSdk,
+      projectFlutterConstraint: projectFlutter,
       projectDependencies: deps,
     );
 
@@ -122,6 +124,43 @@ void main() {
       );
       expect(compatible, hasLength(5));
     });
+
+    test('a non-overlapping project Dart range is a setup note', () {
+      final engine = CompatibilityEngine(registry);
+      // Installed SDK satisfies everything, so the default env is compatible.
+      expect(
+        engine.evaluate(registry.findPackage('math')!, env()).status,
+        CompatibilityStatus.compatible,
+      );
+      // The project pins Dart to <3.10 while the package needs ^3.13: the
+      // installed SDK still works, but `pub get` would not resolve.
+      final mismatch = engine.evaluate(
+        registry.findPackage('math')!,
+        env(projectSdk: '>=3.5.0 <3.10.0'),
+      );
+      expect(mismatch.status, CompatibilityStatus.needsSetup);
+      expect(mismatch.reasons.join(' '), contains('environment.sdk'));
+    });
+
+    test('a project Flutter range outside the package range is reported', () {
+      final engine = CompatibilityEngine(registry);
+      final verdict = engine.evaluate(
+        registry.findPackage('design-system')!,
+        env(projectFlutter: '>=3.0.0 <3.47.0'),
+      );
+      expect(verdict.status, CompatibilityStatus.needsSetup);
+      expect(verdict.reasons.join(' '), contains('environment.flutter'));
+    });
+
+    test('installed Dart below the package floor is a blocking verdict', () {
+      final engine = CompatibilityEngine(registry);
+      final verdict = engine.evaluate(
+        registry.findPackage('design-system')!,
+        env(dart: '3.12.0'),
+      );
+      expect(verdict.status, CompatibilityStatus.incompatible);
+      expect(verdict.reasons.join(' '), contains('installed is 3.12.0'));
+    });
   });
 
   group('EnvironmentProbe', () {
@@ -192,5 +231,54 @@ environment:
       final environment = await probe.probe();
       expect(environment.projectKind, ProjectKind.none);
     });
+
+    test('detects a Flutter plugin from its flutter: plugin section', () async {
+      final temp = await Directory.systemTemp.createTemp('logixa_env_');
+      addTearDown(() => temp.delete(recursive: true));
+      File('${temp.path}/pubspec.yaml').writeAsStringSync('''
+name: demo_plugin
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.24.0"
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.example.demo_plugin
+''');
+      final probe = EnvironmentProbe(
+        runner: FakeRunner(
+          outputs: {
+            'dart': version('Dart SDK version: 3.14.2 (stable)'),
+            'flutter': version('Flutter 3.50.2 • channel stable'),
+          },
+        ),
+        workingDirectoryOverride: temp,
+      );
+      final environment = await probe.probe();
+      expect(environment.projectKind, ProjectKind.flutterPlugin);
+      expect(environment.projectFlutterConstraint, '>=3.24.0');
+      expect(environment.isFlutterProject, isTrue);
+    });
+
+    test(
+      'probe reports a tool problem instead of silently returning null',
+      () async {
+        final temp = await Directory.systemTemp.createTemp('logixa_env_');
+        addTearDown(() => temp.delete(recursive: true));
+
+        final probe = EnvironmentProbe(
+          runner: FakeRunner(outputs: const {}),
+          workingDirectoryOverride: temp,
+        );
+        final environment = await probe.probe();
+        expect(environment.dartVersion, isNull);
+        expect(environment.toolDetails.dart?.problem, contains('dart'));
+        expect(environment.toolDetails.flutter?.problem, contains('flutter'));
+      },
+    );
   });
 }
