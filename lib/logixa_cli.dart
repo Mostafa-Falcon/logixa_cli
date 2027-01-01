@@ -11,6 +11,9 @@
 library;
 
 export 'src/app.dart' show LogixaCli;
+export 'src/commands/add.dart' show AddCommand;
+export 'src/commands/create.dart'
+    show CreateCommand, ParsedScaffoldArguments, parseScaffoldArguments;
 export 'src/commands/doctor.dart'
     show
         CompatibilityEngine,
@@ -21,9 +24,24 @@ export 'src/commands/doctor.dart'
         PubRanges;
 export 'src/commands/doctor_report.dart'
     show DoctorCheck, DoctorReport, printDoctorReport;
+export 'src/commands/generate.dart' show GenerateCommand;
+export 'src/commands/init.dart'
+    show
+        InitCommand,
+        PubspecUpdate,
+        declaredDependencyNames,
+        updatePubspecDependencies;
 export 'src/commands/inventory.dart' show InfoCommand, ListCommand;
+export 'src/commands/upgrade.dart'
+    show
+        UpgradeCommand,
+        UpgradeEntry,
+        UpgradeWriteResult,
+        classifyConstraint,
+        rewriteLogixaConstraint;
 export 'src/core/cancellation.dart' show CancellationToken;
 export 'src/core/change_mode.dart' show ChangeMode;
+export 'src/core/cli_log.dart' show CliLog, mirrorRecordToOutput;
 export 'src/core/command.dart' show CliCommand, CommandResult, GlobalOptions;
 export 'src/core/context.dart' show CliContext, CliSettings;
 export 'src/core/errors.dart'
@@ -62,3 +80,36 @@ export 'src/registry/registry.dart'
         platformFromName;
 export 'src/registry/registry_validator.dart'
     show RegistryFormatException, RegistryValidator;
+
+export 'src/scaffold/scaffold_options.dart'
+    show ScaffoldFeatures, ScaffoldKind, ScaffoldOptions;
+export 'src/scaffold/scaffold_plan.dart'
+    show
+        ScaffoldFile,
+        ScaffoldPlan,
+        ScaffoldWriteResult,
+        ScaffoldWriter,
+        directoryHasContent,
+        resolveProjectRoot;
+export 'src/templates/feature_templates.dart'
+    show
+        FeatureKind,
+        FeaturePlan,
+        FeatureRequest,
+        InvalidFeatureName,
+        buildFeaturePlan,
+        camelCase,
+        pascalCase,
+        validateFeatureName;
+export 'src/templates/generate_templates.dart'
+    show
+        GenerateKind,
+        GenerateNotSupported,
+        GeneratePlan,
+        GenerateRequest,
+        InvalidGenerateName,
+        buildGeneratePlan,
+        generatedModelTemplate,
+        i18nTemplate,
+        routeTemplate,
+        validateGenerateName;

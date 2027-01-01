@@ -1,9 +1,15 @@
 import 'dart:io';
 
+import 'package:logixa_cli/src/commands/add.dart';
 import 'package:logixa_cli/src/commands/check_graph.dart';
+import 'package:logixa_cli/src/commands/create.dart';
 import 'package:logixa_cli/src/commands/doctor.dart';
+import 'package:logixa_cli/src/commands/generate.dart';
+import 'package:logixa_cli/src/commands/init.dart';
 import 'package:logixa_cli/src/commands/inventory.dart';
+import 'package:logixa_cli/src/commands/upgrade.dart';
 import 'package:logixa_cli/src/core/cancellation.dart';
+import 'package:logixa_cli/src/core/cli_log.dart';
 import 'package:logixa_cli/src/core/command.dart';
 import 'package:logixa_cli/src/core/context.dart';
 import 'package:logixa_cli/src/core/errors.dart';
@@ -38,7 +44,7 @@ class LogixaCli {
   final String? workingDirectoryOverride;
 
   /// CLI version reported by `logixa --version`.
-  static const String version = '0.3.1';
+  static const String version = '0.5.0';
 
   static List<CliCommand> _defaultCommands() => [
     const ListCommand(),
@@ -46,6 +52,11 @@ class LogixaCli {
     const DoctorCommand(),
     const CheckCommand(),
     const GraphCommand(),
+    const CreateCommand(),
+    const InitCommand(),
+    const AddCommand(),
+    const GenerateCommand(),
+    const UpgradeCommand(),
   ];
 
   /// A read-only view of the command table.
@@ -152,8 +163,32 @@ class LogixaCli {
         arguments: commandArguments,
         registryPath: options.registryPath,
       );
-      final result = await command.run(context, commandArguments);
-      return result.exitCode;
+      context.log.logger.info(
+        'command.start',
+        context: <String, Object?>{
+          'command': command.name,
+          'arguments': commandArguments,
+        },
+      );
+      try {
+        final result = await command.run(context, commandArguments);
+        context.log.logger.info(
+          'command.done',
+          context: <String, Object?>{
+            'command': command.name,
+            'exitCode': result.exitCode,
+            'changed': result.changed,
+          },
+        );
+        return result.exitCode;
+      } finally {
+        await context.log.close();
+        if (settings.verbose) {
+          for (final record in context.log.records) {
+            mirrorRecordToOutput(record, output);
+          }
+        }
+      }
     } on CliError catch (error) {
       final exitCode = switch (error.code) {
         'usage' => ExitCodes.usage,
@@ -213,6 +248,7 @@ class LogixaCli {
       cancellation: CancellationToken(),
       mode: command.mode,
       verbose: settings.verbose,
+      log: CliLog(),
     );
   }
 
@@ -240,7 +276,14 @@ class LogixaCli {
       output
         ..line('Usage: ${command.usage}')
         ..line()
-        ..line(command.description)
+        ..line(command.description);
+      final helpBody = command.helpBody;
+      if (helpBody.isNotEmpty) {
+        output
+          ..line()
+          ..line(helpBody);
+      }
+      output
         ..line()
         ..line('Global options:')
         ..line('  --json        Machine-readable JSON output')

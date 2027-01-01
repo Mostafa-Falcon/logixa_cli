@@ -25,7 +25,7 @@ optional additions, never a requirement.
 
 ```yaml
 dependencies:
-  logixa_cli: ^0.3.1
+  logixa_cli: ^0.5.0
 ```
 
 Or activate it globally as a developer tool:
@@ -48,13 +48,124 @@ Or run without activating:
 dart run bin/logixa.dart --help
 ```
 
-## Commands (0.3.1)
+## Commands (0.5.0)
 
 | Command | What it does |
 | --- | --- |
 | `logixa list` | List every Logixa package known to the CLI with its capabilities. |
 | `logixa info <package>` | Show metadata for one package (`design-system`, `logixa_math`, ...). |
 | `logixa doctor` | Diagnose the Dart/Flutter environment, the current project and every Logixa package against it. |
+| `logixa check` | Run the project doctor checks and summarise pass/warn/block results. |
+| `logixa graph` | Render the package/feature dependency graph from the registry. |
+| `logixa create project <name>` | Scaffold a new Flutter app or Dart package wired with the selected Logixa libraries. |
+| `logixa init` | Add Logixa scaffolding and dependencies to an existing Dart/Flutter project without overwriting files. |
+| `logixa add <kind> <name>` | Generate a new `store`, `screen`, `service` or `model` inside the current project. |
+| `logixa generate <kind> <name>` | Generate a `model`, `route` or `i18n` file inside the current project. |
+| `logixa upgrade` | Compare the project's `logixa_*` dependencies with pub.dev and optionally bump them. |
+
+### `logixa create project`
+
+```bash
+logixa create project todo_app --router --logger --design-system
+logixa create project calc --kind dart --math --logger
+logixa create project todo_app --dry-run        # preview the file list only
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--kind flutter\|dart` | Project kind (default: `flutter`). |
+| `--description <text>` | One-line description written to `pubspec.yaml` and the README. |
+| `--org <reverse.dns>` | Organization prefix for bundle identifiers. |
+| `--state` / `--no-state` | Include `logixa_state` (default: on). |
+| `--design-system` | Include `logixa_design_system` (Flutter only). |
+| `--router` | Include `logixa_router`. |
+| `--logger` | Include `logixa_logger` and wire it to `LxStateEngine.observer`. |
+| `--math` | Include `logixa_math`. |
+| `--db-sync` | Include `logixa_db_sync` (needs a backend at runtime). |
+| `--features a,b,c` | Comma list of feature names; `none` builds a plain starter. |
+| `--no-tests` / `--no-analysis` | Skip the starter test / `analysis_options.yaml`. |
+| `--dry-run` / `--apply` | Preview without writing / write explicitly (apply is the default). |
+
+Every generated project is a working starter: `lib/main.dart` runs as-is,
+`lib/home_page.dart` shows a scoped `LxStore` + `LxWatch` counter, `lib/i18n.dart`
+carries English and Arabic translations, and `test/app_test.dart` passes with
+`flutter test` / `dart test`. `--json` returns the written file list, selected
+packages and feature map. Existing non-empty directories are refused with exit
+code `78`.
+
+### `logixa init`
+
+Run inside an existing project that already has a `pubspec.yaml`. `init` reads
+the project kind from `environment.flutter`, appends any missing Logixa
+dependencies to the `dependencies:` block (preserving comments and formatting),
+and writes only files that do not exist yet. Running it twice changes nothing.
+
+### `logixa add`
+
+Run inside a project that has a `pubspec.yaml`. `add` writes one feature slice
+using the same naming rules as `create` (lower `snake_case`, no reserved
+words):
+
+```bash
+logixa add store cart            # lib/stores/cart_store.dart + test (Flutter)
+logixa add screen checkout       # lib/screens/checkout_screen.dart (Flutter only)
+logixa add service api_client    # lib/services/api_client_service.dart
+logixa add model order_item      # lib/models/order_item.dart
+logixa add store cart --dry-run  # preview the files only
+```
+
+| Target | Output | Notes |
+| --- | --- | --- |
+| `store` | `LxStore` subclass with a `signal<int>` counter, `increment()` and `reset()` | Also writes `test/stores/<name>_store_test.dart` in Flutter projects. |
+| `screen` | `StatelessWidget` page with an `LxScope<...Store>` + `LxWatch` | Refused in pure Dart projects (exit `78`). |
+| `service` | Plain Dart service class with a `Future<String> fetch()` stub | — |
+| `model` | Immutable data class with `copyWith`, `==`, `hashCode`, `toString` | — |
+
+Existing files are never overwritten: a conflicting path fails with exit code
+`78` before anything is written. `--json` returns
+`{kind, name, dryRun, files, written, skipped}`.
+
+### `logixa generate`
+
+Generate one focused artefact inside an existing project:
+
+```bash
+logixa generate model order_item     # lib/models/order_item.dart (all projects)
+logixa generate route cart           # lib/routes/cart_route.dart (Flutter only)
+logixa generate i18n ar              # lib/i18n/ar.dart (Flutter only)
+logixa generate route cart --dry-run # preview the files only
+```
+
+| Target | Output | Notes |
+| --- | --- | --- |
+| `model` | Immutable class with `fromJson`, `toJson`, `copyWith`, `==`, `hashCode`, `toString` | Works in pure Dart and Flutter projects. |
+| `route` | `const LxRoute` with typed name/path constants | Flutter only; adds `logixa_router` to `pubspec.yaml` unless `--no-pubspec` is passed. |
+| `i18n` | `const Map<String, LxTranslation>` for one locale (`ar`, `en`, ...) | Flutter only; locale must match `^[a-z]{2,3}$`. |
+
+Existing files are never overwritten (exit `78`), and `--json` returns
+`{kind, name, dryRun, files, written, pubspec: {changed, added}}`.
+
+### `logixa upgrade`
+
+Reads the `logixa_*` entries in `dependencies:` and compares each constraint
+with the latest version on pub.dev:
+
+```bash
+logixa upgrade                  # preview: up-to-date / outdated / ahead / unresolved
+logixa upgrade --apply          # rewrite outdated constraints to ^<latest>
+logixa upgrade --offline        # skip the network; every entry is reported offline
+```
+
+`--apply` only rewrites plain `pkg: constraint` lines and keeps comments and
+formatting; `path`/`git`/`sdk` entries are never touched. `--json` returns
+`{dryRun, applied, entries: [{package, declared, latest, status, error}]}`.
+
+### Structured logging and `--verbose`
+
+Every command run is traced through the `logixa_logger` pipeline. With
+`--verbose` (`-v`) the records (`command.start`, `add.plan`, `command.done`,
+...) are mirrored to the debug stream; without it the debug stream stays
+empty and `--json` stdout is never polluted.
 
 Global options: `--json`, `--verbose` / `-v`, `--no-color`, `--offline`,
 `--registry <path>`, `--version`, `--help` / `-h`. Global options may appear
@@ -132,7 +243,9 @@ logixa_cli/
 ├── lib/src/core/              # command contract, options, output, errors
 ├── lib/src/environment/       # Dart/Flutter probing, version constraints
 ├── lib/src/registry/          # embedded registry, validator, pub.dev client
-├── lib/src/commands/          # list, info, doctor
+├── lib/src/commands/          # list, info, doctor, check, graph, create, init, add
+├── lib/src/scaffold/          # scaffold options, plans and file writer
+├── lib/src/templates/         # project, feature and file templates
 ├── registry.json              # schema-validated registry source
 ├── schema/registry.schema.json
 ├── test/                      # unit, command, E2E tests

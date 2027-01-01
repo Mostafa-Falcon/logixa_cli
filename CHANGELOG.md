@@ -2,6 +2,66 @@
 
 All notable changes to `logixa_cli` are documented here.
 
+## 0.5.0
+
+- **`logixa add <store|screen|service|model> <name>`** generates a feature
+  slice inside an existing project: an `LxStore` (plus a widget test in
+  Flutter projects), a Flutter screen with `LxScope` + `LxWatch`, a plain Dart
+  service, or an immutable model with `copyWith`/`==`/`hashCode`/`toString`.
+  Supports `--dry-run`, `--json`, `--help`; never overwrites existing files
+  (exit `78`); rejects invalid names and unknown targets with exit `64`.
+- **Structured CLI logging via `logixa_logger`.** `CliContext.log` is a
+  `CliLog` (in-memory `LogPipeline` + `MemoryLogSink`). The run loop records
+  `command.start` / `command.done` and `add` records `add.plan`,
+  `add.start`, `add.dry_run`, `add.conflict`, `add.done`; `--verbose` mirrors
+  records to the debug stream without touching `--json` stdout.
+- **`logixa generate <model|route|i18n> <name>`** generates one focused
+  artefact: an immutable model with `fromJson`/`toJson`/`copyWith` (all
+  projects), a typed `const LxRoute` plus `logixa_router` in `pubspec.yaml`
+  (Flutter), or a `const Map<String, LxTranslation>` for one locale (Flutter).
+  Flags: `--dry-run`, `--no-pubspec`, `--json`, `--help`; never overwrites
+  existing files (exit `78`); invalid names/targets exit `64`; route/i18n in a
+  pure Dart project exit `78`.
+- **`logixa upgrade`** reads the `logixa_*` dependencies from `pubspec.yaml`,
+  compares each constraint with the latest version on pub.dev and reports
+  `up-to-date` / `outdated` / `ahead` / `unresolved`; `--apply` rewrites
+  outdated constraints to `^<latest>` (comments and formatting preserved,
+  `path`/`git`/`sdk` entries untouched) and `--offline` never touches the
+  network. `--json` returns the entries plus `dryRun`/`applied`.
+- **`updatePubspecDependencies`** now takes an optional `version` parameter
+  (default `any`) and detects existing dependencies through the new
+  YAML-based `declaredDependencyNames` helper.
+- **New dependency `logixa_logger ^1.2.2`** — the CLI now dogfoods the
+  company's logger.
+- **`helpBody`** was added to `CliCommand` so `logixa <command> --help`
+  prints the command's own option list (used by `create`, `init`, `add`,
+  `generate` and `upgrade`).
+
+## 0.4.0
+
+- **`logixa create project <name>`** scaffolds a complete Flutter app or pure
+  Dart package (`--kind flutter|dart`) wired with the selected Logixa
+  libraries: `pubspec.yaml`, strict `analysis_options.yaml`, `.gitignore`,
+  `README.md`, `lib/main.dart`, `lib/home_page.dart` + `lib/i18n.dart` (Flutter),
+  and a passing starter test. Flags: `--description`, `--org`, `--features
+  a,b,c` (or `--state`/`--no-state`, `--design-system`, `--router`, `--logger`,
+  `--math`, `--db-sync`), `--no-tests`, `--no-analysis`, `--dry-run`,
+  `--apply`, `--json`. Non-empty target directories are refused with exit
+  code `78` (`project`).
+- **`logixa init`** adds the same scaffolding to an existing project without
+  overwriting anything: existing files are skipped, and Logixa dependencies
+  are appended to the `dependencies:` block of `pubspec.yaml` with a
+  comment-preserving line merge. The project kind is detected from
+  `environment.flutter`; Flutter-only features are skipped with a warning in
+  Dart projects. Idempotent: a second run reports no changes.
+- **Generated starters are real code.** `--logger` wires `LogPipeline` into
+  `LxStateEngine.observer` via `LxCallbackStateObserver`; `--design-system`
+  uses `LxTheme.build(LxTokens.fallback)` / `LxTokens.darkFallback`; `--router`
+  registers a typed `LxRoute` table; `--math` runs `Numbers.roundTo`. The Dart
+  starter compiles, analyzes, and its test passes against the local packages.
+- **`CliCommand.helpBody`** lets a command contribute its own option list to
+  `logixa <command> --help`.
+
 ## 0.3.1
 
 - **`logixa_router` joined the registry.** The bundle now covers six packages

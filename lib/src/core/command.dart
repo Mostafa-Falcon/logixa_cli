@@ -38,6 +38,10 @@ abstract class CliCommand {
   /// Usage line shown by `logixa <command> --help`.
   String get usage => 'logixa $name [options]';
 
+  /// Extra command-specific help printed after [description] by
+  /// `logixa <command> --help`. Empty by default.
+  String get helpBody => '';
+
   /// Whether the command writes to disk by default.
   ChangeMode get mode => ChangeMode.preview;
 
