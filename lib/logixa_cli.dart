@@ -32,6 +32,16 @@ export 'src/commands/init.dart'
         declaredDependencyNames,
         updatePubspecDependencies;
 export 'src/commands/inventory.dart' show InfoCommand, ListCommand;
+export 'src/commands/lx_tools.dart'
+    show
+        LxToolsCommand,
+        LxToolsEvent,
+        LxToolsSummary,
+        LxToolsTransition,
+        formatSummary,
+        formatTimeline,
+        parseExport,
+        renderTraceHtml;
 export 'src/commands/upgrade.dart'
     show
         UpgradeCommand,

@@ -2,7 +2,19 @@
 
 All notable changes to `logixa_cli` are documented here.
 
+## 0.6.0
+
+- **`logixa lx-tools` — read `LxDevTools` exports.** New command that turns
+  the file written by `LxDevTools.exportJson()` into a human timeline with a
+  summary (counts per kind and per label), or into a standalone HTML viewer
+  (`--html trace.html`, no network, no assets) you can open in a browser.
+  Options: `--summary`, `--kind <create|change|error|dispose>`, `--limit <n>`,
+  `--html <path>`, `--out <path>`, `--title <text>`, `--json`. Relative paths
+  are resolved against the CLI working directory. Malformed exports fail with
+  a clear `invalid-export` message.
+
 ## 0.5.0
+
 
 - **`logixa add <store|screen|service|model> <name>`** generates a feature
   slice inside an existing project: an `LxStore` (plus a widget test in

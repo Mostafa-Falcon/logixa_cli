@@ -7,6 +7,7 @@ import 'package:logixa_cli/src/commands/doctor.dart';
 import 'package:logixa_cli/src/commands/generate.dart';
 import 'package:logixa_cli/src/commands/init.dart';
 import 'package:logixa_cli/src/commands/inventory.dart';
+import 'package:logixa_cli/src/commands/lx_tools.dart';
 import 'package:logixa_cli/src/commands/upgrade.dart';
 import 'package:logixa_cli/src/core/cancellation.dart';
 import 'package:logixa_cli/src/core/cli_log.dart';
@@ -44,7 +45,7 @@ class LogixaCli {
   final String? workingDirectoryOverride;
 
   /// CLI version reported by `logixa --version`.
-  static const String version = '0.5.0';
+  static const String version = '0.6.0';
 
   static List<CliCommand> _defaultCommands() => [
     const ListCommand(),
@@ -57,6 +58,7 @@ class LogixaCli {
     const AddCommand(),
     const GenerateCommand(),
     const UpgradeCommand(),
+    const LxToolsCommand(),
   ];
 
   /// A read-only view of the command table.

@@ -25,7 +25,7 @@ optional additions, never a requirement.
 
 ```yaml
 dependencies:
-  logixa_cli: ^0.5.0
+  logixa_cli: ^0.6.0
 ```
 
 Or activate it globally as a developer tool:
@@ -48,7 +48,7 @@ Or run without activating:
 dart run bin/logixa.dart --help
 ```
 
-## Commands (0.5.0)
+## Commands (0.6.0)
 
 | Command | What it does |
 | --- | --- |
@@ -62,6 +62,7 @@ dart run bin/logixa.dart --help
 | `logixa add <kind> <name>` | Generate a new `store`, `screen`, `service` or `model` inside the current project. |
 | `logixa generate <kind> <name>` | Generate a `model`, `route` or `i18n` file inside the current project. |
 | `logixa upgrade` | Compare the project's `logixa_*` dependencies with pub.dev and optionally bump them. |
+| `logixa lx-tools <export.json>` | Render an `LxDevTools` JSON export as a text timeline, summary or standalone HTML viewer. |
 
 ### `logixa create project`
 
@@ -159,6 +160,27 @@ logixa upgrade --offline        # skip the network; every entry is reported offl
 `--apply` only rewrites plain `pkg: constraint` lines and keeps comments and
 formatting; `path`/`git`/`sdk` entries are never touched. `--json` returns
 `{dryRun, applied, entries: [{package, declared, latest, status, error}]}`.
+
+### `logixa lx-tools`
+
+Reads the file written by `LxDevTools.exportJson()` and turns it into a
+readable timeline (or a viewer you can open in a browser):
+
+```bash
+logixa lx-tools devtools.json              # timeline + summary
+logixa lx-tools devtools.json --summary    # counts per kind and label
+logixa lx-tools devtools.json --kind error # one kind only
+logixa lx-tools devtools.json --limit 20   # last 20 events
+logixa lx-tools devtools.json --html trace.html  # self-contained HTML
+logixa lx-tools devtools.json --json       # machine-readable payload
+```
+
+```dart
+// In the app under test or on a debug screen:
+final devtools = LxDevTools(capacity: 500)..install();
+// ... exercise the app ...
+File('devtools.json').writeAsStringSync(devtools.exportJson());
+```
 
 ### Structured logging and `--verbose`
 
